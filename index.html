@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#12122a">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Juegos de Mesa</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icono.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icono.svg">
+  <link rel="stylesheet" href="css/estilos.css">
+</head>
+<body>
+  <header class="barra">
+    <button class="barra-btn" data-ir="#/" aria-label="Menú principal" title="Menú principal">🏠</button>
+    <h1 class="barra-titulo" id="titulo">Juegos de Mesa</h1>
+    <button class="barra-btn" data-ir="#/equipos" aria-label="Equipos" title="Equipos">👥</button>
+    <button class="barra-btn" data-ir="#/marcador" aria-label="Marcador" title="Marcador">🏆</button>
+  </header>
+
+  <main id="vista" class="vista"></main>
+
+  <!-- Núcleo: navegación, equipos, marcador, sonido -->
+  <script src="js/app.js"></script>
+
+  <!-- Juegos (cada uno se registra solo en el menú) -->
+  <script src="js/datos/tabu-palabras.js"></script>
+  <script src="js/juegos/tabu.js"></script>
+
+  <!-- Modo "cada uno con su celular" (conexión directa entre celulares) -->
+  <script src="js/vendor/peerjs.min.js"></script>
+  <script src="js/vendor/qrcode.js"></script>
+  <script src="js/red.js"></script>
+  <script src="js/juegos/tabu-online.js"></script>
+
+  <script>App.iniciar();</script>
+</body>
+</html>

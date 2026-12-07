@@ -1,0 +1,15 @@
+{
+  "name": "Juegos de Mesa",
+  "short_name": "Juegos",
+  "description": "Juegos de mesa para jugar en equipo desde el PC o el celular.",
+  "lang": "es-CL",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#12122a",
+  "theme_color": "#12122a",
+  "icons": [
+    { "src": "icono.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
