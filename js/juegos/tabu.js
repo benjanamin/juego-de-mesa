@@ -12,9 +12,11 @@
     nombre: c.nombre,
     icono: c.icono,
     cartas: c.cartas.split('\n').map(l => l.trim()).filter(Boolean).map(l => {
-      const [palabra, prohibidas = ''] = l.split('|');
+      const [nombres, prohibidas = ''] = l.split('|');
+      const [palabra, ...alias] = nombres.split('=').map(s => s.trim()).filter(Boolean);
       return {
-        palabra: palabra.trim(),
+        palabra,
+        alias,                   // otros nombres (ej. título en inglés/japonés): se muestran y también están prohibidos
         prohibidas: prohibidas.split(',').map(s => s.trim()).filter(Boolean)
       };
     })
@@ -33,7 +35,9 @@
     fin: 'r3',
     pases: 3,          // -1 = ilimitados
     tabuResta: true,
-    paseResta: false
+    paseResta: false,
+    prohibidas: 5,     // cuántas prohibidas mostrar por carta (-1 = todas las que tenga)
+    voz: false         // 🎤 escuchar y avisar si se dice la palabra o una prohibida (no marca nada solo)
   };
   const ESTADOS = {
     ok: { icono: '✓', texto: 'Correcta' },
@@ -51,6 +55,7 @@
     const cfg = Object.assign({}, CONFIG_DEF, Store.get('tabu.config', {}));
     cfg.categorias = (cfg.categorias || []).filter(id => catPorId(id));
     if (!FINES[cfg.fin]) cfg.fin = CONFIG_DEF.fin;
+    if (![3, 5, -1].includes(cfg.prohibidas)) cfg.prohibidas = CONFIG_DEF.prohibidas;
     return cfg;
   }
 
@@ -125,7 +130,12 @@
     const cat = catPorId(cid);
     const carta = cat && cat.cartas[+i];
     if (!carta) return sacarCarta(p); // por si el banco de palabras cambió
-    return { clave, categoria: cat.nombre, icono: cat.icono, palabra: carta.palabra, prohibidas: carta.prohibidas };
+    // Si la carta trae más prohibidas de las pedidas, se eligen al azar (así cada vez sale distinta)
+    const cuantas = p.config.prohibidas === -1 || !p.config.prohibidas ? carta.prohibidas.length : p.config.prohibidas;
+    const prohibidas = carta.prohibidas.length > cuantas
+      ? barajar(carta.prohibidas.map((x, k) => k)).slice(0, cuantas).sort((a, b) => a - b).map(k => carta.prohibidas[k])
+      : carta.prohibidas;
+    return { clave, categoria: cat.nombre, icono: cat.icono, palabra: carta.palabra, alias: carta.alias, prohibidas };
   }
 
   function puntosDe(cartas, cfg) {
@@ -148,6 +158,18 @@
       <div class="mm-item ${e.id === resaltarId ? 'actual' : ''}" style="--c:${e.color}">
         <span>${esc(e.nombre)}</span><b>${partida.puntos[e.id]}</b>
       </div>`).join('')}</div>`;
+  }
+
+  /** Si la voz está activada, pide el permiso del micrófono al empezar. Si lo niegan, se juega sin voz. */
+  function permisoVoz(config) {
+    if (!config.voz || !App.voz || !App.voz.disponible()) return Promise.resolve();
+    return App.voz.pedirPermiso().then(ok => {
+      if (!ok) {
+        config.voz = false;
+        guardarPartida();
+        alert('No se dio permiso para usar el micrófono: esta partida se juega sin avisos por voz.');
+      }
+    });
   }
 
   // ---------- Pantalla: ajustes ----------
@@ -187,6 +209,10 @@
       <h3 class="subtitulo">Fin de la partida</h3>
       ${segmentado('fin', Object.entries(FINES).map(([v, f]) => ({ v, l: f.label })), cfg.fin)}
 
+      <h3 class="subtitulo">Prohibidas por carta</h3>
+      ${segmentado('prohibidas', [{ v: 3, l: '3 · fácil' }, { v: 5, l: '5 · normal' }, { v: -1, l: 'Todas · difícil' }], cfg.prohibidas)}
+      <p class="ayuda">Muchas cartas tienen más de 5 prohibidas: en cada partida se eligen al azar.</p>
+
       <h3 class="subtitulo">Pases por turno</h3>
       ${segmentado('pases', [{ v: 0, l: 'Ninguno' }, { v: 3, l: '3' }, { v: 5, l: '5' }, { v: -1, l: '∞' }], cfg.pases)}
 
@@ -195,6 +221,17 @@
         <label class="switch"><input type="checkbox" id="paseResta" ${cfg.paseResta ? 'checked' : ''}><span></span> Pasar resta 1 punto</label>
         <label class="switch"><input type="checkbox" id="sonido" ${app.sonido.activo ? 'checked' : ''}><span></span> Sonido</label>
       </div>
+
+      <h3 class="subtitulo">🎤 Reconocimiento de voz <small>(opcional, beta)</small></h3>
+      ${App.voz && App.voz.disponible() ? `
+      <div class="opciones">
+        <label class="switch"><input type="checkbox" id="voz" ${cfg.voz ? 'checked' : ''}><span></span> Avisar por voz si se dice la palabra o una prohibida</label>
+      </div>
+      <p class="ayuda">La voz <b>no marca nada sola</b>: solo avisa, y ustedes deciden si apretar ✓ o ✗ (podría haber escuchado mal).
+      Con <b>varios celulares</b>: si quien describe dice una prohibida o la palabra, se avisa a quien vigila, a los rivales y
+      a quienes adivinan; si quien adivina dice la palabra, se le avisa a quien describe.
+      Con <b>un solo celular</b> el aviso aparece en la pantalla.</p>`
+      : '<p class="ayuda">Tu navegador no permite reconocimiento de voz. Prueba con Chrome (celular o PC).</p>'}
 
       <h3 class="subtitulo">Equipos</h3>
       <div class="equipos-resumen-chips">${app.chipsEquipos()}</div>
@@ -237,12 +274,16 @@
       $('#tabuResta').addEventListener('change', e => { cfg.tabuResta = e.target.checked; guardar(); });
       $('#paseResta').addEventListener('change', e => { cfg.paseResta = e.target.checked; guardar(); });
       $('#sonido').addEventListener('change', e => { app.sonido.activo = e.target.checked; });
+      ['voz'].forEach(k => {
+        const el = $('#' + k);
+        if (el) el.addEventListener('change', e => { cfg[k] = e.target.checked; guardar(); });
+      });
 
       if (pendiente) {
         $('#continuar').addEventListener('click', () => {
           partida = pendiente;
           refrescarEquipos();
-          pantallaPreTurno();
+          permisoVoz(partida.config).then(pantallaPreTurno);
         });
       }
 
@@ -251,7 +292,7 @@
         if (pendiente && !confirm('Se perderá la partida a medias. ¿Empezar una nueva?')) return;
         app.sonido.desbloquear();
         nuevaPartida(Object.assign({}, cfg));
-        pantallaPreTurno();
+        permisoVoz(partida.config).then(pantallaPreTurno);
       });
 
       $('#online').addEventListener('click', () => {
@@ -335,6 +376,7 @@
           <button type="button" class="btn-icono" id="pausa" aria-label="Pausa">⏸</button>
         </div>
         <div class="barra-tiempo"><div id="barra"></div></div>
+        <div class="voz-aviso oculto" id="voz"></div>
 
         <div class="carta-zona" id="zona"><div class="carta" id="carta"></div></div>
 
@@ -368,6 +410,7 @@
         cartaEl.innerHTML = `
           <div class="carta-cat">${actual.icono} ${esc(actual.categoria)}</div>
           <div class="carta-palabra">${esc(actual.palabra)}</div>
+          ${actual.alias && actual.alias.length ? `<div class="carta-alias">${actual.alias.map(esc).join(' · ')}</div>` : ''}
           <div class="carta-sep">no puedes decir</div>
           <ul class="carta-prohibidas">${actual.prohibidas.map(p => `<li>${esc(p)}</li>`).join('')}</ul>`;
         cartaEl.classList.remove('entra');
@@ -375,11 +418,48 @@
         cartaEl.classList.add('entra');
       }
 
+      // 🎤 Voz (opcional)
+      const usaVoz = cfg.voz && App.voz && App.voz.disponible();
+      let oido = null, avisoVoz = null;
+      const vozEl = $('#voz');
+      function mostrarVoz(texto, clase) {
+        vozEl.textContent = texto;
+        vozEl.className = 'voz-aviso ' + (clase || '');
+        clearTimeout(avisoVoz);
+        if (clase) avisoVoz = setTimeout(() => { vozEl.className = 'voz-aviso'; vozEl.textContent = '🎤 Escuchando…'; }, 4000);
+      }
+      function encenderVoz() {
+        if (!usaVoz || oido) return;
+        mostrarVoz('🎤 Escuchando…');
+        oido = App.voz.escuchar({
+          alTexto(texto) {
+            if (terminado || pausado || !actual) return;
+            // Solo avisa (una vez por término y carta); las personas deciden si es ✓ o ✗
+            const avisados = actual.avisosVoz || (actual.avisosVoz = []);
+            const nuevo = App.voz.detectar(texto, actual).find(d => !avisados.includes(d.termino));
+            if (!nuevo) return;
+            avisados.push(nuevo.termino);
+            vibrar([80, 50, 80]);
+            app.sonido.pase();
+            if (nuevo.tipo === 'prohibida') {
+              mostrarVoz(`⚠️ Se escuchó «${nuevo.termino}» (prohibida) — ¿Tabú?`, 'voz-tabu');
+            } else {
+              mostrarVoz(`🎤 Se escuchó «${nuevo.termino}» — si lo adivinaron ✓, si lo dijo quien describe ✗`, 'voz-ok');
+            }
+          },
+          alError(tipo) {
+            oido = null;
+            mostrarVoz(tipo === 'permiso' ? '🎤 Sin permiso de micrófono' : '🎤 La voz dejó de funcionar', 'voz-error');
+          }
+        });
+      }
+      function apagarVoz() { if (oido) { oido.detener(); oido = null; } }
+
       function marcar(estado) {
-        if (terminado || pausado) return;
+        if (terminado || pausado) return false;
         const ahora = performance.now();
-        if (ahora < bloqueadoHasta) return; // evita doble toque
-        if (estado === 'pase' && !puedePasar()) { vibrar(80); return; }
+        if (ahora < bloqueadoHasta) return false; // evita doble toque
+        if (estado === 'pase' && !puedePasar()) { vibrar(80); return false; }
         bloqueadoHasta = ahora + 300;
 
         actual.estado = estado;
@@ -393,7 +473,9 @@
         zona.classList.add('flash-' + estado);
 
         mostrarCarta();
+        if (oido) oido.olvidar(); // lo ya escuchado no cuenta para la carta nueva
         pintarEstado();
+        return true;
       }
 
       function tick() {
@@ -411,6 +493,7 @@
 
       function finDelTiempo() {
         terminado = true;
+        apagarVoz();
         clearInterval(intervalo);
         app.sonido.fin();
         vibrar([300, 120, 300]);
@@ -428,6 +511,7 @@
       function pausar() {
         if (terminado || pausado) return;
         pausado = true;
+        apagarVoz();
         overlay.innerHTML = `
           <div class="overlay-caja">
             <div class="overlay-emoji">⏸</div>
@@ -443,6 +527,7 @@
         overlay.querySelector('#ver-reglas').addEventListener('click', () => app.mostrarReglas('tabu'));
         overlay.querySelector('#cortar').addEventListener('click', () => {
           terminado = true;
+          apagarVoz();
           pantallaResumen(eq, cartas);
         });
         overlay.querySelector('#salir').addEventListener('click', () => app.ir('#/'));
@@ -453,6 +538,7 @@
         pausado = false;
         ultimo = performance.now();
         overlay.classList.add('oculto');
+        encenderVoz();
       }
 
       $('#b-ok').addEventListener('click', () => marcar('ok'));
@@ -475,11 +561,14 @@
       liberarPantalla = mantenerPantalla();
       mostrarCarta();
       pintarEstado();
+      encenderVoz();
       ultimo = performance.now();
       intervalo = setInterval(tick, 100);
 
       return () => {
         clearInterval(intervalo);
+        apagarVoz();
+        clearTimeout(avisoVoz);
         document.removeEventListener('keydown', teclas);
         document.removeEventListener('visibilitychange', alOcultar);
         if (liberarPantalla) liberarPantalla();
@@ -492,13 +581,17 @@
   function pantallaResumen(eq, cartas) {
     const cfg = partida.config;
     app.setGuardia(() => confirm('¿Salir sin confirmar? Se pierden los puntos de este turno.'));
+    // Lo que se marcó durante el turno: cualquier cambio después lo tiene que aceptar un rival
+    const original = cartas.map(c => c.estado);
+    const cambios = () => cartas.map((c, i) => ({ c, i, antes: original[i] })).filter(x => x.c.estado !== x.antes);
+    const ptsOriginal = puntosDe(cartas.map((c, i) => ({ estado: original[i] })), cfg);
 
     const item = (c, i) => `
       <li>
         <button type="button" class="res-item est-${c.estado}" data-i="${i}">
           <span class="res-icono">${ESTADOS[c.estado].icono}</span>
-          <span class="res-palabra">${esc(c.palabra)}</span>
-          <span class="res-estado">${ESTADOS[c.estado].texto}</span>
+          <span class="res-palabra">${esc(c.palabra)}${c.voz ? ` <small class="res-voz" title="Marcado por voz">🎤 ${esc(c.voz)}</small>` : ''}</span>
+          <span class="res-estado"></span>
         </button>
       </li>`;
 
@@ -508,20 +601,54 @@
         <span>${esc(eq.nombre)}</span>
         <b id="total">${signo(puntosDe(cartas, cfg))}</b>
       </div>
-      <p class="ayuda centrado">Toca una palabra para corregir su resultado.</p>
+      <p class="ayuda centrado">¿Algo se marcó mal? Toca una palabra para cambiarla
+      (✓ correcta → ✗ tabú → ⏭ pasada → … nada). Los cambios los tiene que aceptar el equipo rival.</p>
       <ul class="resumen-lista">${cartas.map(item).join('')}</ul>
+      <div id="aprobar"></div>
       <button type="button" class="btn btn-primario btn-grande" id="confirmar">Confirmar puntos ✓</button>
     `, raiz => {
-      raiz.querySelectorAll('.res-item').forEach(b => b.addEventListener('click', () => {
-        const c = cartas[+b.dataset.i];
-        c.estado = CICLO[(CICLO.indexOf(c.estado) + 1) % CICLO.length];
-        b.className = 'res-item est-' + c.estado;
-        b.querySelector('.res-icono').textContent = ESTADOS[c.estado].icono;
-        b.querySelector('.res-estado').textContent = ESTADOS[c.estado].texto;
-        raiz.querySelector('#total').textContent = signo(puntosDe(cartas, cfg));
-      }));
+      const aprobar = raiz.querySelector('#aprobar');
+      const btnConfirmar = raiz.querySelector('#confirmar');
 
-      raiz.querySelector('#confirmar').addEventListener('click', () => {
+      function pintar() {
+        raiz.querySelectorAll('.res-item').forEach(b => {
+          const i = +b.dataset.i, c = cartas[i];
+          b.className = 'res-item est-' + c.estado + (c.estado !== original[i] ? ' cambiada' : '');
+          b.querySelector('.res-icono').textContent = ESTADOS[c.estado].icono;
+          b.querySelector('.res-estado').innerHTML = c.estado !== original[i]
+            ? `<s>${ESTADOS[original[i]].texto}</s> → ${ESTADOS[c.estado].texto}`
+            : ESTADOS[c.estado].texto;
+        });
+        raiz.querySelector('#total').textContent = signo(puntosDe(cartas, cfg));
+        aprobar.innerHTML = '';
+        btnConfirmar.classList.remove('oculto');
+        btnConfirmar.textContent = cambios().length ? 'Confirmar con cambios…' : 'Confirmar puntos ✓';
+      }
+
+      function pedirAprobacion() {
+        const lista = cambios();
+        const rivales = partida.equipos.filter(e => e.id !== eq.id).map(e => esc(e.nombre)).join(' o ');
+        btnConfirmar.classList.add('oculto');
+        aprobar.innerHTML = `
+          <div class="aprobacion">
+            <h3>✋ Cambios para aprobar</h3>
+            <ul>${lista.map(x => `<li><b>${esc(x.c.palabra)}</b>: ${ESTADOS[x.antes].texto} → ${ESTADOS[x.c.estado].texto}</li>`).join('')}</ul>
+            <p>Puntaje del turno: <b>${signo(ptsOriginal)}</b> → <b>${signo(puntosDe(cartas, cfg))}</b></p>
+            <p class="ayuda">Pásenle el celular a alguien de <b>${rivales}</b> para que acepte.</p>
+            <div class="fila-botones">
+              <button type="button" class="btn btn-sec" id="rechazar">❌ No aceptamos</button>
+              <button type="button" class="btn btn-primario" id="aceptar">✅ El rival acepta</button>
+            </div>
+          </div>`;
+        aprobar.querySelector('#aceptar').addEventListener('click', guardarTurno);
+        aprobar.querySelector('#rechazar').addEventListener('click', () => {
+          cartas.forEach((c, i) => { c.estado = original[i]; }); // vuelve a lo marcado en el turno
+          pintar();
+        });
+        aprobar.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+
+      function guardarTurno() {
         const pts = puntosDe(cartas, cfg);
         partida.puntos[eq.id] += pts;
         partida.historial.push({
@@ -536,7 +663,15 @@
         if (verificarFin(partida)) { pantallaFinal(); return; }
         guardarPartida();
         pantallaPreTurno();
-      });
+      }
+
+      raiz.querySelectorAll('.res-item').forEach(b => b.addEventListener('click', () => {
+        const c = cartas[+b.dataset.i];
+        c.estado = CICLO[(CICLO.indexOf(c.estado) + 1) % CICLO.length];
+        pintar();
+      }));
+      btnConfirmar.addEventListener('click', () => (cambios().length ? pedirAprobacion() : guardarTurno()));
+      pintar();
     });
   }
 
@@ -633,7 +768,9 @@
 
     <h3>🚫 Qué NO se puede hacer al describir</h3>
     <ul>
-      <li>Decir la <b>palabra de la carta</b> o alguna de las <b>5 prohibidas</b>.</li>
+      <li>Decir la <b>palabra de la carta</b> o alguna de sus <b>prohibidas</b> (3, 5 o todas, según los ajustes;
+      si la carta tiene más, se eligen al azar, así que cada partida sale distinta).</li>
+      <li>Si la carta muestra <b>otros nombres</b> en chico (ej. el título de un anime en inglés o japonés), tampoco se pueden decir.</li>
       <li>Decir <b>partes o derivados</b> de ellas (si la palabra es <i>Pastel de choclo</i>, no vale decir "pastelería").</li>
       <li>Hacer <b>mímica</b>, gestos o señalar cosas.</li>
       <li>Deletrear, decir iniciales, "rima con…" o "suena como…".</li>
@@ -655,8 +792,12 @@
     <ul>
       <li>Cuando suena el pitazo, la palabra que estaba en pantalla <b>no cuenta</b>,
       salvo que la hayan adivinado justo antes.</li>
-      <li>En el <b>resumen</b> se ven todas las cartas del turno. Si hubo un error al apretar,
-      toquen una palabra para corregirla (✓ correcta, ✗ tabú, ⏭ pasada o … sin terminar).</li>
+      <li>En el <b>resumen</b> se ven todas las cartas del turno. Si algo se marcó mal (un tabú que no fue,
+      un punto que se marcó como ✗, una que no se marcó…), toquen la palabra para cambiarla
+      (✓ correcta → ✗ tabú → ⏭ pasada → … nada).</li>
+      <li><b>Los cambios los tiene que aceptar el equipo rival</b>: aparece el puntaje antes y después,
+      y alguien del otro equipo aprieta ✅ Aceptar (o ❌ si no está de acuerdo). Con varios celulares,
+      cualquiera de los dos lados puede proponer cambios y el otro lado los acepta desde su celular.</li>
       <li>Al confirmar, los puntos se suman y le toca al siguiente equipo.</li>
     </ul>
 
@@ -668,6 +809,21 @@
       <li>Si al final hay <b>empate</b> en el primer lugar, se juega una <b>ronda de desempate</b> completa.</li>
       <li>También se puede terminar antes con "Terminar partida aquí": gana quien vaya primero.</li>
       <li>El resultado se suma al 🏆 Marcador general.</li>
+    </ul>
+
+    <h3>🎤 Avisos por voz (opcional)</h3>
+    <ul>
+      <li>Se activa en los ajustes. La voz <b>nunca marca nada sola</b>: solo avisa, y ustedes deciden si apretar ✓ o ✗
+      (el micrófono puede escuchar mal o captar a otra persona).</li>
+      <li><b>Con varios celulares</b>:
+        <ul>
+          <li>Si <b>quien describe</b> dice una prohibida o la palabra misma, se avisa a quien vigila y a los rivales
+          (con la palabra que se escuchó) y a quienes adivinan (sin decirles cuál, para no darles pistas).</li>
+          <li>Si <b>quien adivina</b> dice la palabra, se le avisa a quien describe para que marque ✓.</li>
+        </ul>
+      </li>
+      <li><b>Con un solo celular</b> el aviso aparece en la pantalla para que lo vean quien describe y quien vigila.</li>
+      <li>Funciona en Chrome (celular o PC). La primera vez pide permiso para usar el micrófono.</li>
     </ul>
 
     <h3>📡 Jugar con varios celulares</h3>

@@ -297,6 +297,7 @@ body.modo-juego .vista { padding: 0; max-width: 640px; }
   font-size: clamp(2rem, 10vw, 3.2rem); font-weight: 900; line-height: 1.05;
   margin: 12px 0 14px; overflow-wrap: anywhere;
 }
+.carta-alias { margin: -6px 0 12px; font-size: .9rem; font-weight: 700; color: #6b6b94; font-style: italic; }
 .carta-sep { font-size: .75rem; color: #c0394b; font-weight: 800; text-transform: uppercase; letter-spacing: .12em; margin-bottom: 8px; }
 .carta-prohibidas { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .carta-prohibidas li {
@@ -451,3 +452,24 @@ body.modo-juego .vista { padding: 0; max-width: 640px; }
   padding: 10px 16px; border-radius: 999px; font-weight: 700; font-size: .9rem;
   background: var(--pase); color: #3a2600; box-shadow: var(--sombra);
 }
+
+/* ---------- Voz y aprobación de cambios ---------- */
+.voz-aviso {
+  align-self: center; padding: 4px 12px; border-radius: 999px; font-size: .85rem; font-weight: 700;
+  background: var(--sup2); color: var(--suave); transition: background .2s;
+}
+.voz-aviso.oculto { display: none; }
+.voz-ok { background: var(--ok); color: #fff; }
+.voz-tabu { background: var(--tabu); color: #fff; }
+.voz-error { background: var(--pase); color: #3a2600; }
+.res-voz { font-weight: 600; color: var(--suave); font-size: .8rem; }
+.res-item.cambiada { outline: 2px dashed var(--pase); outline-offset: 2px; }
+.res-estado s { opacity: .7; }
+.aprobacion {
+  display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: var(--radio);
+  background: color-mix(in srgb, var(--pase) 14%, var(--sup)); border: 2px solid var(--pase);
+}
+.aprobacion h3 { margin: 0; font-size: 1.1rem; }
+.aprobacion ul { margin: 0; padding-left: 20px; line-height: 1.5; }
+.aprobacion p { margin: 0; }
+.oculto { display: none !important; }

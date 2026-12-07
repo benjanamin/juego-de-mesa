@@ -37,6 +37,7 @@
     if (ses.tick) clearInterval(ses.tick);
     if (ses.red) ses.red.cerrar();
     if (ses.liberar) ses.liberar();
+    if (ses.oido) { ses.oido.detener(); ses.oido = null; }
     app.setModoJuego(false);
     ses = null;
   }
@@ -305,7 +306,7 @@
   function nuevaCarta() {
     const s = H();
     const c = N.sacarCarta(s.partida);
-    s.turno.cartas.push({ palabra: c.palabra, prohibidas: c.prohibidas, categoria: c.categoria, icono: c.icono, estado: 'pendiente' });
+    s.turno.cartas.push({ palabra: c.palabra, alias: c.alias || [], prohibidas: c.prohibidas, categoria: c.categoria, icono: c.icono, estado: 'pendiente' });
   }
 
   function evento(tipo) { const s = H(); s.evento = { n: s.evento.n + 1, tipo }; }
@@ -358,6 +359,15 @@
     }
     evento('victoria');
   }
+
+  /** Lado de un jugador en el turno actual: el equipo que juega o los rivales. */
+  function ladoDe(j) {
+    const t = H().turno;
+    if (!t || !j || !j.equipoId) return null;
+    return j.equipoId === t.equipoId ? 'turno' : 'rival';
+  }
+  const otroLado = lado => (lado === 'turno' ? 'rival' : 'turno');
+  const hayAlguienDelLado = lado => H().jugadores.some(j => j.conectado && ladoDe(j) === lado);
 
   /** Todas las acciones pasan por aquí (las del anfitrión y las que llegan por la red). */
   function accionHost(jid, a) {
@@ -436,6 +446,46 @@
         evento(a.a);
         break;
       }
+      // 🎤 Lo que escuchó el celular de alguien que adivina: se compara aquí (la palabra nunca sale del anfitrión)
+      // 🎤 Lo que escuchó un micrófono. NO marca nada: solo genera un aviso (podría haber escuchado mal).
+      // La palabra nunca sale del anfitrión hacia quienes adivinan: se compara aquí.
+      case 'oir': {
+        if (s.fase !== 'turno' || t.pausado || !s.partida.config.voz || +a.n !== t.cartas.length) return;
+        const adivina = j.equipoId === t.equipoId && !esDescribe;
+        if (!esDescribe && !adivina) return;
+        const carta = t.cartas[t.cartas.length - 1];
+        const avisados = carta.avisosVoz || (carta.avisosVoz = []);
+        const encontrados = App.voz.detectar(App.voz.normalizar(String(a.texto || '').slice(0, 300)), carta)
+          .filter(d => (adivina ? d.tipo === 'palabra' : true));
+        const nuevo = encontrados.find(d => !avisados.includes((adivina ? 'A:' : 'D:') + d.termino));
+        if (!nuevo) return;
+        avisados.push((adivina ? 'A:' : 'D:') + nuevo.termino);
+        const alerta = {
+          id: (t.alerta ? t.alerta.id : 0) + 1, n: t.cartas.length, at: ahora,
+          tipo: adivina ? 'acierto' : nuevo.tipo, termino: nuevo.termino, quien: j.nombre
+        };
+        if (adivina) {
+          t.alerta = alerta;
+          t.ultimoAcierto = { n: t.cartas.length, at: ahora };
+          break;
+        }
+        // Lo escuchó el celular de quien describe. Si es la palabra, puede que la haya gritado alguien
+        // que adivina: se espera un poco y, si un celular de los que adivinan también la escuchó, no se avisa.
+        if (nuevo.tipo === 'palabra') {
+          setTimeout(() => {
+            const s2 = ses && ses.host, t2 = s2 && s2.turno;
+            if (!t2 || t2 !== t || s2.fase !== 'turno' || t2.cartas.length !== alerta.n) return;
+            if (t2.ultimoAcierto && t2.ultimoAcierto.n === alerta.n && Math.abs(t2.ultimoAcierto.at - alerta.at) < 3000) return;
+            alerta.id = (t2.alerta ? t2.alerta.id : 0) + 1;
+            alerta.at = Date.now();
+            t2.alerta = alerta;
+            difundir();
+          }, 1500);
+          return;
+        }
+        t.alerta = alerta;
+        break;
+      }
       case 'pausa':
         if (s.fase !== 'turno' || t.pausado || !manda) return;
         pausar(`Pausado por ${j.nombre}`);
@@ -452,15 +502,42 @@
         break;
 
       // --- Resumen ---
-      case 'corregir': {
-        if (s.fase !== 'resumen' || !manda) return;
-        const c = t.cartas[+a.i];
-        if (!c) return;
-        c.estado = N.CICLO[(N.CICLO.indexOf(c.estado) + 1) % N.CICLO.length];
+      // Cualquiera de un equipo propone cambios; los tiene que aceptar alguien del otro lado
+      case 'proponer': {
+        if (s.fase !== 'resumen' || t.propuesta) return;
+        const lado = ladoDe(j);
+        if (!lado || !a.cambios || typeof a.cambios !== 'object') return;
+        const cambios = {};
+        Object.keys(a.cambios).forEach(i => {
+          const c = t.cartas[+i], est = a.cambios[i];
+          if (c && N.CICLO.includes(est) && c.estado !== est) cambios[+i] = est;
+        });
+        if (!Object.keys(cambios).length) return;
+        t.propuesta = { por: jid, lado, cambios };
+        evento('propuesta');
+        break;
+      }
+      case 'aceptar': {
+        const pr = t && t.propuesta;
+        if (s.fase !== 'resumen' || !pr) return;
+        const lado = ladoDe(j);
+        if (!((lado && lado !== pr.lado) || (esHost && !hayAlguienDelLado(otroLado(pr.lado))))) return;
+        Object.keys(pr.cambios).forEach(i => { t.cartas[+i].estado = pr.cambios[i]; });
+        t.propuesta = null;
+        evento('ok');
+        break;
+      }
+      case 'rechazar': {
+        const pr = t && t.propuesta;
+        if (s.fase !== 'resumen' || !pr) return;
+        const lado = ladoDe(j);
+        if (!(jid === pr.por || (lado && lado !== pr.lado) || esHost)) return;
+        t.propuesta = null;
+        evento('tabu');
         break;
       }
       case 'confirmar':
-        if (s.fase !== 'resumen' || !manda) return;
+        if (s.fase !== 'resumen' || !manda || t.propuesta) return;
         cerrarTurno(true);
         break;
 
@@ -501,14 +578,17 @@
       miEquipo: j.equipoId || null,
       jugadores: s.jugadores.map(x => ({ id: x.id, nombre: x.nombre, equipoId: x.equipoId, conectado: x.conectado })),
       equipos: equiposEnJuego().map(e => ({ id: e.id, nombre: e.nombre, color: e.color, puntos: p ? p.puntos[e.id] : null })),
-      cfg: { duracion: s.cfg.duracion, pases: s.cfg.pases, fin: s.cfg.fin, tabuResta: s.cfg.tabuResta, paseResta: s.cfg.paseResta },
+      cfg: { duracion: s.cfg.duracion, pases: s.cfg.pases, fin: s.cfg.fin, tabuResta: s.cfg.tabuResta, paseResta: s.cfg.paseResta, voz: !!s.cfg.voz },
       evento: s.evento
     };
     if (p) {
       const n = p.equipos.length;
       const ronda = Math.floor(p.turno / n) + 1;
       const fin = N.FINES[p.config.fin];
-      v.cfg = Object.assign(v.cfg, { duracion: p.config.duracion, pases: p.config.pases, fin: p.config.fin });
+      v.cfg = Object.assign(v.cfg, {
+        duracion: p.config.duracion, pases: p.config.pases, fin: p.config.fin,
+        tabuResta: p.config.tabuResta, paseResta: p.config.paseResta, voz: !!p.config.voz
+      });
       v.textoRonda = fin.tipo === 'rondas'
         ? `Ronda ${ronda} de ${Math.max(fin.valor, ronda)}`
         : `Ronda ${ronda} · Meta: ${fin.valor} pts`;
@@ -527,14 +607,46 @@
         pts: N.puntosDe(t.cartas, cfg),
         aciertos: t.cartas.filter(c => c.estado === 'ok').length,
         pasesRestantes: cfg.pases === -1 ? -1 : cfg.pases - t.pasesUsados,
-        porTiempo: t.porTiempo
+        porTiempo: t.porTiempo,
+        nCarta: t.cartas.length   // para saber cuándo cambió la carta (sin revelar cuál es)
       };
+      const al = t.alerta;
+      if (s.fase === 'turno' && al && al.n === t.cartas.length && Date.now() - al.at < 6000) {
+        const soyDescribe = jid === t.describeId;
+        const soyAdivina = j.equipoId === t.equipoId && !soyDescribe;
+        const desc = (jugador(t.describeId) || {}).nombre || 'Quien describe';
+        let texto = null, clase = 'voz-tabu';
+        if (al.tipo === 'acierto') {
+          if (soyDescribe) { texto = `🎤 ${al.quien} dijo «${al.termino}» — si está bien, marca ✓ Correcto`; clase = 'voz-ok'; }
+          else if (!soyAdivina) { texto = `🎤 ${al.quien} dijo «${al.termino}»`; clase = 'voz-ok'; }
+        } else if (soyAdivina) {
+          texto = `⚠️ Ojo: parece que ${desc} dijo una palabra prohibida`;   // sin decir cuál: sería una pista
+        } else if (!soyDescribe) {
+          texto = al.tipo === 'palabra'
+            ? `⚠️ ${desc} dijo «${al.termino}», ¡la palabra misma! — ¿Tabú?`
+            : `⚠️ ${desc} dijo «${al.termino}» (prohibida) — ¿Tabú?`;
+        }
+        if (texto) v.turno.alerta = { id: al.id, texto, clase, at: al.at };
+      }
       const veCarta = jid === t.describeId || j.equipoId !== t.equipoId;
       if (s.fase === 'turno' && veCarta && t.cartas.length) {
         const c = t.cartas[t.cartas.length - 1];
-        v.turno.carta = { palabra: c.palabra, prohibidas: c.prohibidas, categoria: c.categoria, icono: c.icono, n: t.cartas.length };
+        v.turno.carta = { palabra: c.palabra, alias: c.alias || [], prohibidas: c.prohibidas, categoria: c.categoria, icono: c.icono, n: t.cartas.length };
       }
-      if (s.fase === 'resumen') v.turno.cartas = t.cartas.map(c => ({ palabra: c.palabra, estado: c.estado, canto: c.canto || null }));
+      if (s.fase === 'resumen') {
+        v.turno.cartas = t.cartas.map(c => ({ palabra: c.palabra, estado: c.estado, canto: c.canto || null, voz: c.voz || null }));
+        v.turno.miLado = ladoDe(j);
+        const pr = t.propuesta;
+        if (pr) {
+          const conCambios = t.cartas.map((c, i) => ({ estado: pr.cambios[i] || c.estado }));
+          v.turno.propuesta = {
+            por: pr.por, porNombre: (jugador(pr.por) || {}).nombre || '', lado: pr.lado, cambios: pr.cambios,
+            ptsNuevos: N.puntosDe(conCambios, cfg),
+            puedoAceptar: (!!v.turno.miLado && v.turno.miLado !== pr.lado) || (jid === s.anfitrionId && !hayAlguienDelLado(otroLado(pr.lado))),
+            puedoRechazar: jid === pr.por || (!!v.turno.miLado && v.turno.miLado !== pr.lado) || jid === s.anfitrionId
+          };
+        }
+      }
     }
     if (s.fase === 'final' && p) {
       v.final = p.equipos.map(e => {
@@ -629,16 +741,48 @@
     }
 
     sonidos(v);
+    const al = v.turno && v.turno.alerta;
+    if (al && al.id !== ses.ultimaAlerta) {
+      ses.ultimaAlerta = al.id;
+      app.sonido.pase();
+      vibrar([80, 50, 80]);
+    }
     app.setModoJuego(v.fase === 'turno');
+    if (v.fase !== 'resumen' || !ses.borrador) ses.borrador = {};
+    // Borra del borrador lo que ya coincide con el resultado oficial
+    if (v.fase === 'resumen') Object.keys(ses.borrador).forEach(i => {
+      const c = v.turno.cartas[+i];
+      if (!c || c.estado === ses.borrador[i]) delete ses.borrador[i];
+    });
+    // Los demás celulares piden el permiso cuando la partida empieza (solo si la voz está activada)
+    if (v.fase !== 'sala' && v.cfg.voz && v.miEquipo && !ses.permisoPedido && App.voz && App.voz.disponible()) {
+      ses.permisoPedido = true;
+      App.voz.pedirPermiso().then(ok => { if (!ok && ses) { ses.vozFallo = true; pintar(); } });
+    }
+    controlarVoz(v);
 
     const mismaFase = ses.fasePintada === v.fase;
     const y = window.scrollY;
     const html = ({ sala: htmlSala, pre: htmlPre, turno: htmlTurno, resumen: htmlResumen, final: htmlFinal })[v.fase](v);
     app.render(html + bannerConexion(), raiz => {
       raiz.addEventListener('click', e => {
+        const borr = e.target.closest('[data-borr]');
+        if (borr) { tocarBorrador(+borr.dataset.borr); return; }
         const b = e.target.closest('[data-acc]');
         if (!b || b.disabled) return;
         app.sonido.desbloquear();
+        if (b.dataset.acc === 'proponer') {
+          hacer({ a: 'proponer', cambios: ses.borrador });
+          ses.borrador = {};
+          return;
+        }
+        if (b.dataset.acc === 'descartar') { ses.borrador = {}; pintar(); return; }
+        // Al empezar la partida, el anfitrión da permiso de micrófono (solo si la voz está activada)
+        if (b.dataset.acc === 'empezarPartida' && N.cargarConfig().voz && App.voz && App.voz.disponible()) {
+          ses.permisoPedido = true;
+          App.voz.pedirPermiso().then(() => hacer({ a: 'empezarPartida' }));
+          return;
+        }
         hacer({ a: b.dataset.acc, id: b.dataset.id, i: b.dataset.i });
       });
       montarExtras(raiz, v);
@@ -668,6 +812,7 @@
     else if (e.tipo === 'fin') { S.fin(); vibrar([300, 120, 300]); }
     else if (e.tipo === 'inicio') { S.tick(); vibrar(40); }
     else if (e.tipo === 'victoria') S.victoria();
+    else if (e.tipo === 'propuesta') { S.pase(); vibrar([40, 60, 40]); }
   }
 
   /** Cuenta regresiva local con la hora del anfitrión (cada celular dibuja su propio reloj). */
@@ -683,6 +828,8 @@
     if (barra) barra.style.width = Math.max(0, Math.min(100, (restante / total) * 100)) + '%';
     const juego = document.querySelector('.juego');
     if (juego) juego.classList.toggle('apurado', seg <= 10 && !t.pausado);
+    const alerta = document.getElementById('alerta-voz');
+    if (alerta && Date.now() + ses.desfase - Number(alerta.dataset.at) > 6000) alerta.remove();
     // Pitidos de los últimos segundos: solo en el celular de quien describe
     if (!t.pausado && seg <= 5 && seg > 0 && seg !== ses.ultimoSeg && t.describeId === ses.v.yo) app.sonido.tick();
     ses.ultimoSeg = seg;
@@ -856,6 +1003,7 @@
       <div class="carta entra">
         <div class="carta-cat">${c.icono} ${esc(c.categoria)}</div>
         <div class="carta-palabra">${esc(c.palabra)}</div>
+        ${c.alias && c.alias.length ? `<div class="carta-alias">${c.alias.map(esc).join(' · ')}</div>` : ''}
         <div class="carta-sep">no puedes decir</div>
         <ul class="carta-prohibidas">${c.prohibidas.map(p => `<li>${esc(p)}</li>`).join('')}</ul>
       </div>`;
@@ -922,6 +1070,11 @@
           ${manda ? '<button type="button" class="btn-icono" data-acc="pausa" aria-label="Pausa">⏸</button>' : ''}
         </div>
         <div class="barra-tiempo"><div id="barra"></div></div>
+        ${t.alerta
+          ? `<div class="voz-aviso voz-alerta ${t.alerta.clase}" id="alerta-voz" data-at="${t.alerta.at}">${esc(t.alerta.texto)}</div>`
+          : escuchoYo(v) && v.cfg.voz
+            ? `<div class="voz-aviso ${ses.vozFallo || !App.voz.disponible() ? 'voz-error' : ''}">${
+                !App.voz.disponible() ? '🎤 Este navegador no tiene voz' : ses.vozFallo ? '🎤 Sin micrófono' : '🎤 Escuchando…'}</div>` : ''}
         <div class="carta-zona ${ev}">${zona}</div>
         ${acciones}
         ${overlay}
@@ -929,18 +1082,75 @@
   }
 
   // ----- Fase: resumen del turno -----
+  /** Toca una palabra del resumen: arma un borrador local de cambios (se manda con "Pedir aprobación"). */
+  function tocarBorrador(i) {
+    const v = ses.v;
+    if (!v || v.fase !== 'resumen' || v.turno.propuesta || !v.turno.miLado) return;
+    const c = v.turno.cartas[i];
+    if (!c) return;
+    const actual = ses.borrador[i] || c.estado;
+    const sig = N.CICLO[(N.CICLO.indexOf(actual) + 1) % N.CICLO.length];
+    if (sig === c.estado) delete ses.borrador[i]; else ses.borrador[i] = sig;
+    pintar();
+  }
+
   function htmlResumen(v) {
     const t = v.turno;
     const eq = equipoDe(v, t.equipoId);
     const manda = t.describeId === v.yo || v.esHost;
-    const item = (c, i) => `
+    const pr = t.propuesta;
+    const borr = ses.borrador || {};
+    const hayBorrador = Object.keys(borr).length > 0;
+    const puedeEditar = !pr && !!t.miLado;
+    const E = N.ESTADOS;
+
+    const item = (c, i) => {
+      const nuevo = pr ? pr.cambios[i] : borr[i];
+      const est = nuevo || c.estado;
+      return `
       <li>
-        <button type="button" class="res-item est-${c.estado}" ${manda ? `data-acc="corregir" data-i="${i}"` : 'disabled'}>
-          <span class="res-icono">${N.ESTADOS[c.estado].icono}</span>
-          <span class="res-palabra">${esc(c.palabra)}</span>
-          <span class="res-estado">${N.ESTADOS[c.estado].texto}${c.canto ? ` · ${esc(c.canto)}` : ''}</span>
+        <button type="button" class="res-item est-${est} ${nuevo ? 'cambiada' : ''}" ${puedeEditar ? `data-borr="${i}"` : 'disabled'}>
+          <span class="res-icono">${E[est].icono}</span>
+          <span class="res-palabra">${esc(c.palabra)}${c.voz ? ` <small class="res-voz" title="Marcado por voz">🎤 ${esc(c.voz)}</small>` : ''}</span>
+          <span class="res-estado">${nuevo ? `<s>${E[c.estado].texto}</s> → ${E[nuevo].texto}` : E[c.estado].texto}${c.canto ? ` · ${esc(c.canto)}` : ''}</span>
         </button>
       </li>`;
+    };
+
+    const ptsBorrador = N.puntosDe(t.cartas.map((c, i) => ({ estado: borr[i] || c.estado })),
+      { tabuResta: v.cfg.tabuResta, paseResta: v.cfg.paseResta });
+    const nombreLado = lado => (lado === 'turno' ? esc(eq.nombre) : 'el equipo rival');
+
+    let panel = '';
+    if (pr) {
+      const lista = Object.keys(pr.cambios).map(i =>
+        `<li><b>${esc(t.cartas[+i].palabra)}</b>: ${E[t.cartas[+i].estado].texto} → ${E[pr.cambios[i]].texto}</li>`).join('');
+      panel = `
+        <div class="aprobacion">
+          <h3>✋ ${esc(pr.porNombre)} propone cambios</h3>
+          <ul>${lista}</ul>
+          <p>Puntaje del turno: <b>${N.signo(t.pts)}</b> → <b>${N.signo(pr.ptsNuevos)}</b></p>
+          ${pr.puedoAceptar
+            ? `<div class="fila-botones">
+                 <button type="button" class="btn btn-sec" data-acc="rechazar">❌ Rechazar</button>
+                 <button type="button" class="btn btn-primario" data-acc="aceptar">✅ Aceptar</button>
+               </div>`
+            : `<p class="ayuda">Esperando que ${nombreLado(pr.lado === 'turno' ? 'rival' : 'turno')} acepte o rechace…</p>
+               ${pr.puedoRechazar ? `<button type="button" class="btn btn-sec btn-chico" data-acc="rechazar">${pr.por === v.yo ? 'Cancelar propuesta' : '❌ Rechazar'}</button>` : ''}`}
+        </div>`;
+    } else if (hayBorrador) {
+      panel = `
+        <div class="aprobacion">
+          <h3>✏️ Tus cambios</h3>
+          <p>Puntaje del turno: <b>${N.signo(t.pts)}</b> → <b>${N.signo(ptsBorrador)}</b></p>
+          <p class="ayuda">Se aplican cuando alguien de ${nombreLado(t.miLado === 'turno' ? 'rival' : 'turno')} los acepte.</p>
+          <div class="fila-botones">
+            <button type="button" class="btn btn-sec" data-acc="descartar">Descartar</button>
+            <button type="button" class="btn btn-primario" data-acc="proponer">📨 Pedir aprobación</button>
+          </div>
+        </div>`;
+    }
+
     return `
       ${t.porTiempo ? '<div class="aviso aviso-centro">⏰ ¡Tiempo!</div>' : ''}
       <h2 class="titulo-seccion centrado">Resumen del turno</h2>
@@ -948,11 +1158,38 @@
         <span>${esc(eq.nombre)}</span>
         <b>${N.signo(t.pts)}</b>
       </div>
-      ${manda
-        ? '<p class="ayuda centrado">Toca una palabra para corregir su resultado.</p>'
-        : `<p class="ayuda centrado">${esc(t.describe || 'Quien describe')} está revisando el resultado…</p>`}
+      <p class="ayuda centrado">${puedeEditar
+        ? '¿Algo se marcó mal? Toca una palabra para proponer un cambio. El otro equipo tiene que aceptarlo.'
+        : (t.miLado ? '' : 'Estás mirando: no puedes proponer cambios.')}</p>
       <ul class="resumen-lista">${t.cartas.map(item).join('')}</ul>
-      ${manda ? '<button type="button" class="btn btn-primario btn-grande" data-acc="confirmar">Confirmar puntos ✓</button>' : ''}`;
+      ${panel}
+      ${manda && !pr && !hayBorrador ? '<button type="button" class="btn btn-primario btn-grande" data-acc="confirmar">Confirmar puntos ✓</button>' : ''}
+      ${!manda && !pr && !hayBorrador ? `<p class="ayuda centrado">${esc(t.describe || 'Quien describe')} confirma los puntos cuando estén de acuerdo.</p>` : ''}`;
+  }
+
+  // ----- Voz: escuchan quien describe y quienes adivinan (solo para avisar) -----
+  const adivinoYo = v => v.fase === 'turno' && v.turno && v.miEquipo === v.turno.equipoId && v.turno.describeId !== v.yo;
+  const escuchoYo = v => v.fase === 'turno' && v.turno && (v.turno.describeId === v.yo || adivinoYo(v));
+
+  function controlarVoz(v) {
+    const quiere = escuchoYo(v) && !v.turno.pausado && v.cfg.voz && App.voz && App.voz.disponible();
+    if (!quiere) {
+      if (ses.oido) { ses.oido.detener(); ses.oido = null; }
+      return;
+    }
+    if (ses.cartaVoz !== v.turno.nCarta) {    // carta nueva: lo escuchado antes ya no cuenta
+      ses.cartaVoz = v.turno.nCarta;
+      if (ses.oido) ses.oido.olvidar();
+    }
+    if (ses.oido) return;
+    ses.oido = App.voz.escuchar({
+      alTexto(texto) {
+        const vv = ses && ses.v;
+        if (!vv || !escuchoYo(vv) || vv.turno.pausado) return;
+        hacer({ a: 'oir', texto, n: vv.turno.nCarta });
+      },
+      alError() { if (ses) { ses.oido = null; ses.vozFallo = true; pintar(); } }
+    });
   }
 
   // ----- Fase: final -----

@@ -3,9 +3,10 @@
 App web para jugar en equipo desde el PC o el celular. Sin instalaciones ni dependencias.
 
 ## Juegos
-- **🤐 No lo Digas**: describe la palabra sin decir las prohibidas. 12 categorías
-  (chilenismos, comida chilena, Chile, anime, series, películas, conceptos,
-  dinosaurios, videojuegos, animales, objetos y deportes/juegos).
+- **🤐 No lo Digas**: describe la palabra sin decir las prohibidas. 14 categorías
+  (chilenismos, comida chilena, comida del mundo, Chile, personajes de anime, títulos de anime,
+  series, películas, conceptos, dinosaurios, videojuegos, animales, objetos y deportes/juegos).
+  Las cartas pueden tener hasta 7 prohibidas y en cada partida se eligen al azar (3, 5 o todas).
 
 ## Cómo jugar
 - **En el PC:** abre `index.html` con doble clic.

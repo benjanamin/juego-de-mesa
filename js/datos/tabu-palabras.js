@@ -2,6 +2,9 @@
  * Banco de palabras de "No lo Digas".
  *
  * Formato de cada línea:   Palabra|prohibida1,prohibida2,prohibida3,prohibida4,prohibida5
+ * Puede tener más de 5 prohibidas: el juego elige al azar según la dificultad.
+ * Otros nombres de la misma palabra van con "=":  Nombre=Alias1=Alias2|prohibidas...
+ * (se muestran en chico bajo la palabra y tampoco se pueden decir)
  * Para agregar una categoría nueva, copia un bloque { id, nombre, icono, cartas }.
  * El id debe ser único y no cambiar (se usa para recordar las cartas ya vistas).
  */
@@ -244,6 +247,68 @@ Denji|Chainsaw Man,motosierra,Pochita,demonio,Makima
 Gohan|Goku,hijo,Dragon Ball,Picolo,estudiante
 Picolo|verde,namekiano,Dragon Ball,antenas,Gohan
 Mewtwo|Pokémon,clon,psíquico,legendario,Mew
+`},
+  {
+    id: 'animes', nombre: 'Animes (títulos)', icono: '📺', cartas: `
+Dragon Ball=Doragon Bōru|Goku,esferas,Vegeta,Shenlong,Toriyama,saiyajin,kamehameha
+Naruto Shippuden=Naruto Shippūden|ninja,Konoha,Sasuke,Hokage,zorro,ramen,Kakashi
+One Piece=Wan Pīsu|Luffy,piratas,sombrero de paja,tesoro,Zoro,goma,barco
+Ataque a los Titanes=Shingeki no Kyojin=Attack on Titan|gigantes,murallas,Eren,Levi,Mikasa,humanidad,comer
+Death Note=Desu Nōto|cuaderno,Light,L,Kira,shinigami,morir,manzana
+Los Caballeros del Zodiaco=Saint Seiya=Seinto Seiya|Seiya,Atenea,armaduras,cosmos,Pegaso,santuario,signos
+Guardianes de la Noche=Kimetsu no Yaiba=Demon Slayer|Tanjiro,Nezuko,demonios,espada,respiración,cazadores,hermana
+My Hero Academia=Boku no Hīrō Akademia|Deku,héroes,All Might,quirk,poderes,academia,UA
+Hunter x Hunter=Hantā Hantā|Gon,Killua,cazador,licencia,nen,Hisoka,examen
+Fullmetal Alchemist=Hagane no Renkinjutsushi|alquimia,Edward,hermanos,armadura,piedra filosofal,Alphonse,brazo
+Neon Genesis Evangelion=Shin Seiki Evangerion|Shinji,robots,ángeles,EVA,NERV,piloto,Rei
+Cowboy Bebop=Kaubōi Bibappu|Spike,nave,cazarrecompensas,jazz,espacio,Faye,Jet
+Mi vecino Totoro=Tonari no Totoro=My Neighbor Totoro|Ghibli,Miyazaki,bosque,gatobús,hermanas,espíritu,gordo
+El viaje de Chihiro=Sen to Chihiro no Kamikakushi=Spirited Away|Ghibli,Miyazaki,baños,Haku,padres,cerdos,Sin Cara
+La princesa Mononoke=Mononoke Hime=Princess Mononoke|Ghibli,bosque,lobos,Ashitaka,dioses,San,Miyazaki
+El castillo ambulante=Hauru no Ugoku Shiro=Howl's Moving Castle|Ghibli,Howl,Sophie,bruja,caminar,Calcifer,Miyazaki
+Kiki: Entregas a domicilio=Majo no Takkyūbin=Kiki's Delivery Service|bruja,escoba,gato negro,Ghibli,pan,volar,repartir
+Tu nombre=Kimi no Na wa=Your Name|Shinkai,cometa,cuerpos,intercambiar,Mitsuha,Taki,hilo rojo
+Akira|Tokio,moto roja,Tetsuo,Kaneda,psíquico,explosión,Neo-Tokio
+One Punch Man=Wanpanman|Saitama,calvo,golpe,héroe,Genos,aburrido,fuerte
+Jujutsu Kaisen=Hechicería y Batallas|Gojo,Itadori,maldiciones,Sukuna,dedos,hechiceros,venda
+Chainsaw Man=Chensō Man|Denji,motosierra,demonios,Makima,Power,Pochita,cazadores
+Spy x Family=Supai Famirī|Anya,Loid,Yor,espía,asesina,telepatía,familia
+Tokyo Ghoul=Tōkyō Gūru|Kaneki,ghoul,comer,carne humana,máscara,ojo,mitad
+Sword Art Online=SAO|videojuego,virtual,Kirito,Asuna,atrapados,espadas,realidad
+Bleach=Burīchi|Ichigo,shinigami,espada,almas,Rukia,hollow,Zanpakuto
+Súper Campeones=Captain Tsubasa=Oliver y Benji|fútbol,Oliver,Benji,cancha,larga,tiro,Japón
+Dr. Slump=Dokutā Suranpu|Arale,robot,Toriyama,pingüino,lentes,Senbei,caca
+Ranma ½=Ranma Nibun no Ichi|agua fría,chica,Akane,artes marciales,panda,maldición,transformarse
+Yu-Gi-Oh!=Yūgiō|cartas,duelo,Yugi,pirámide,Kaiba,dragón,monstruos
+Digimon=Dejimon|digimundo,Agumon,digivice,digievolucionar,niños elegidos,monstruos digitales,Pokémon
+Detective Conan=Meitantei Konan=Case Closed|niño,detective,lentes,veneno,crimen,Ran,pequeño
+Sakura Card Captor=Kādokyaputā Sakura=Cardcaptor Sakura|cartas,Kero,magia,báculo,Clow,Tomoyo,Shaoran
+Haikyuu!!=Haikyū!!|vóleibol,Hinata,Kageyama,saltar,cuervos,colegio,red
+Slam Dunk=Suramu Danku|básquetbol,Sakuragi,pelirrojo,canasta,Rukawa,colegio,clavada
+Mob Psycho 100=Mobu Saiko Hyaku|Dimple,psíquico,Reigen,poderes,cien,explosión,escuela
+Fairy Tail=Fearī Teiru|Natsu,gremio,magos,dragón,Lucy,Happy,fuego
+Black Clover=Burakku Kurōbā|Asta,magia,grimorio,capitán,mago,Yuno,antimagia
+Code Geass=Kōdo Giasu|Lelouch,geass,ojo,Zero,rebelión,Britannia,robots
+Steins;Gate=Shutainzu Gēto|viaje en el tiempo,microondas,científico loco,Okabe,líneas temporales,laboratorio,Kurisu
+Dr. Stone=Dokutā Sutōn|piedra,petrificados,ciencia,Senku,civilización,inventos,estatuas
+Vinland Saga=Vinrando Saga|vikingos,Thorfinn,venganza,Askeladd,granja,guerra,Islandia
+Frieren: Más allá del final del viaje=Sōsō no Frieren=Frieren: Beyond Journey's End|elfa,maga,héroe,viaje,Himmel,demonios,tiempo
+Solo Leveling=Ore dake Level Up na Ken|Jin-Woo,cazador,niveles,mazmorras,sombras,débil,sistema
+Oshi no Ko=【推しの子】|idol,gemelos,renacer,Ai,actriz,fama,estrella
+Bocchi the Rock!=Botchi za Rokku!|guitarra,banda,tímida,rock,Bocchi,ansiedad,rosado
+Blue Lock=Burū Rokku|fútbol,delantero,egoísta,Isagi,Japón,selección,encierro
+Kaiju No. 8=Kaijū 8-gō|monstruos,kaiju,transformarse,Kafka,defensa,limpieza,número
+Candy Candy=Kyandi Kyandi|huérfana,rubia,Terry,Anthony,colitas,llorar,Albert
+Heidi=Arupusu no Shōjo Haiji|montañas,abuelo,Alpes,cabras,Pedro,Clara,Suiza
+Marco=Haha wo Tazunete Sanzenri|mamá,buscar,Argentina,mono,Amedio,viaje,Italia
+Hamtaro=Tottoko Hamutarō|hámster,semillas,Laura,mascota,amigos,naranja,girasol
+Shin-chan=Kureyon Shin-chan|niño,travieso,pantalones,Misae,Himawari,cejas,elefante
+Beyblade=Beiburēdo|trompos,girar,lanzar,batalla,Dragoon,arena,Let it rip
+Inazuma Eleven=Inazuma Irebun|fútbol,Mark,Raimon,técnicas,portero,equipo,colegio
+Kimi ni Todoke=Llegando a ti|Sawako,tímida,Kazehaya,colegio,Sadako,amor,amigas
+Toradora!|Taiga,Ryuji,tigre,dragón,pequeña,amor,colegio
+Nanatsu no Taizai=Los Siete Pecados Capitales=The Seven Deadly Sins|Meliodas,Elizabeth,pecados,caballeros,Ban,King,Hawk
+Tokyo Revengers=Tōkyō Ribenjāzu|Takemichi,pandillas,viajar en el tiempo,Mikey,Draken,salvar,Hinata
 `},
   {
     id: 'series', nombre: 'Series', icono: '📺', cartas: `
@@ -531,36 +596,92 @@ Tapete|alfombra,piso,entrada,pies,tejido
 `},
   {
     id: 'deportes', nombre: 'Deportes y juegos', icono: '⚽', cartas: `
-Fútbol|pelota,gol,arco,cancha,once
-Tenis|raqueta,red,pelota,Nadal,saque
-Básquetbol|canasta,NBA,aro,pelota,encestar
-Natación|piscina,nadar,agua,estilo,brazada
-Boxeo|guantes,golpe,ring,pelea,knockout
-Ajedrez|tablero,rey,reina,jaque,piezas
-Surf|tabla,ola,mar,playa,surfear
-Esquí|nieve,montaña,bastones,tabla,pista
-Skate|patineta,tabla,ruedas,trucos,rampa
-Maratón|correr,42 kilómetros,carrera,distancia,atleta
-Ciclismo|bicicleta,pedalear,Tour de Francia,ruta,casco
-Golf|hoyo,palo,pelota,green,caddie
-Rugby|ovalada,try,scrum,pelota,Nueva Zelanda
-Vóleibol|red,pelota,mallas,saque,playa
-Penal|fútbol,arquero,once metros,tiro,gol
-Chilena|chalaca,patada,acrobacia,fútbol,Unzaga
-Olimpiadas|anillos,medallas,cuatro años,juegos,antorcha
-Mundial|fútbol,copa,cuatro años,selecciones,FIFA
-Yoga|posturas,estirar,meditación,colchoneta,respirar
-Karate|artes marciales,cinturón,patada,Japón,dojo
-Arquero|portero,arco,guantes,atajar,fútbol
-Ping-pong|tenis de mesa,paleta,pelotita,mesa,red
-Gimnasio|pesas,ejercicio,máquinas,músculos,entrenar
-Pádel|raqueta,paleta,paredes,tenis,cancha
-Escondida|esconderse,contar,buscar,niños,encontrar
-Pinta|pillar,correr,tocar,niños,juego
-Cachipún|piedra,papel,tijera,manos,jugar
-Luche|tiza,saltar,cuadros,piedra,pie
-Bolitas|canicas,vidrio,tirar,hoyo,niños
-UNO|cartas,colores,mesa,+4,gritar
-Dominó|fichas,puntos,mesa,juntar,cerdo
+Fútbol|pelota,gol,arco,cancha,once,patear,Colo-Colo
+Tenis|raqueta,red,pelota,Nadal,saque,Wimbledon,set
+Básquetbol|canasta,NBA,aro,pelota,encestar,triple,Jordan
+Natación|piscina,nadar,agua,estilo,brazada,crol,gorro
+Boxeo|guantes,golpe,ring,pelea,knockout,round,cuerdas
+Ajedrez|tablero,rey,reina,jaque,piezas,peón,caballo
+Surf|tabla,ola,mar,playa,surfear,Pichilemu,traje
+Esquí|nieve,montaña,bastones,tabla,pista,Farellones,invierno
+Skate|patineta,tabla,ruedas,trucos,rampa,skatepark,ollie
+Maratón|correr,42 kilómetros,carrera,distancia,atleta,meta,kilómetros
+Ciclismo|bicicleta,pedalear,Tour de Francia,ruta,casco,pedales,ciclista
+Golf|hoyo,palo,pelota,green,caddie,Tiger Woods,carrito
+Rugby|ovalada,try,scrum,pelota,Nueva Zelanda,Cóndores,tackle
+Vóleibol|red,pelota,mallas,saque,playa,remate,bloqueo
+Penal|fútbol,arquero,once metros,tiro,gol,falta,punto
+Chilena|chalaca,patada,acrobacia,fútbol,Unzaga,espalda,aire
+Olimpiadas|anillos,medallas,cuatro años,juegos,antorcha,oro,atletas
+Mundial|fútbol,copa,cuatro años,selecciones,FIFA,campeón,álbum
+Yoga|posturas,estirar,meditación,colchoneta,respirar,flexible,namasté
+Karate|artes marciales,cinturón,patada,Japón,dojo,kimono,karateca
+Arquero|portero,arco,guantes,atajar,fútbol,Bravo,penal
+Ping-pong|tenis de mesa,paleta,pelotita,mesa,red,raqueta,China
+Gimnasio|pesas,ejercicio,máquinas,músculos,entrenar,gym,mensualidad
+Pádel|raqueta,paleta,paredes,tenis,cancha,vidrio,dobles
+Escondida|esconderse,contar,buscar,niños,encontrar,pillar,lugar
+Pinta|pillar,correr,tocar,niños,juego,arrancar,recreo
+Cachipún|piedra,papel,tijera,manos,jugar,uno dos tres,ganar
+Luche|tiza,saltar,cuadros,piedra,pie,rayuela,un pie
+Bolitas|canicas,vidrio,tirar,hoyo,niños,tiro,ojitos
+UNO|cartas,colores,mesa,+4,gritar,reversa,comodín
+Dominó|fichas,puntos,mesa,juntar,cerdo,chancho,blancas
+Monopoly|dinero,propiedades,banco,cárcel,dados,hoteles,tablero
+Jenga|torre,bloques,madera,sacar,caer,equilibrio,piezas
+Ludo|dados,fichas,colores,casa,tablero,comer,cuatro
+Damas|tablero,fichas,comer,coronar,blancas,negras,saltar
+Bingo|cartón,números,bolitas,gritar,premio,línea,sorteo
+Lotería|cartones,números,premio,sorteo,suerte,cantar,azar
+Truco|cartas,naipe español,envido,Argentina,mentir,flor,quiero
+Brisca|naipe español,cartas,triunfo,puntos,as,baraja,mesa
+Carioca|cartas,tríos,escalas,naipe,bajarse,ronda,comodín
+Póker|cartas,apuestas,fichas,escalera,color,farol,casino
+Blackjack|21,cartas,casino,crupier,pedir,plantarse,veintiuno
+Solitario|cartas,uno solo,computador,Windows,ordenar,naipe,paciencia
+Naipe|cartas,baraja,mazo,barajar,repartir,palos,juego
+Rompecabezas|puzzle,piezas,armar,encajar,imagen,mil,bordes
+Sudoku|números,cuadrícula,nueve,lógica,diario,filas,columnas
+Crucigrama|palabras,cuadros,diario,horizontal,vertical,definiciones,letras
+Sopa de letras|buscar,palabras,letras,diario,encerrar,cuadrícula,ocultas
+Scrabble|letras,palabras,fichas,puntos,tablero,formar,diccionario
+Pictionary|dibujar,adivinar,lápiz,papel,equipos,tiempo,tarjetas
+Twister|colores,círculos,manos,pies,ruleta,enredarse,alfombra
+Batalla naval|barcos,hundir,coordenadas,agua,tocado,cuadrícula,flota
+Clue|asesino,detective,sospechoso,arma,habitación,misterio,tablero
+Risk|mapa,ejércitos,conquistar,mundo,dados,territorios,estrategia
+Catan|ovejas,trigo,madera,ladrillos,colonos,isla,hexágonos
+Dado|cubo,seis,caras,tirar,números,azar,puntos
+Ruleta|casino,girar,números,rojo,negro,apostar,bolita
+Tragamonedas|casino,máquina,monedas,palanca,premio,suerte,jackpot
+Memorice|cartas,parejas,dar vuelta,recordar,memoria,iguales,pares
+Ahorcado|letras,palabra,adivinar,dibujar,horca,muñeco,papel
+Gato (el juego)|tres en raya,equis,círculo,cuadrícula,línea,papel,empate
+Stop|letra,categorías,nombre,cosa,animal,país,basta
+Palo encebado|grasa,trepar,premio,dieciocho,resbalar,poste,fonda
+Carrera de sacos|saltar,saco,meta,dieciocho,correr,niños,caer
+Tirar la cuerda|soga,equipos,fuerza,lado,línea,jalar,tirar
+Quemadas|pelota,tirar,esquivar,equipos,colegio,eliminar,balón
+Paco ladrón|policías,ladrones,pillar,cárcel,equipos,correr,niños
+Sillas musicales|música,sillas,sentarse,parar,eliminar,ronda,fiesta
+Gallinita ciega|ojos vendados,venda,pillar,buscar,niños,tocar,adivinar
+Simón dice|ordenar,obedecer,instrucciones,niños,líder,hacer,decir
+Elástico|saltar,piernas,niñas,recreo,altura,patio,elasticado
+Saltar la cuerda|cuerda,saltar,girar,recreo,niños,soga,brincar
+Ula ula|aro,cintura,girar,cadera,plástico,mover,hula hoop
+Yo-yo|cuerda,subir,bajar,trucos,juguete,girar,dedo
+Cubo Rubik|colores,girar,armar,caras,cubo,rompecabezas,seis
+Lego|bloques,piezas,construir,plástico,pisar,armar,Dinamarca
+Taca-taca|futbolito,palancas,mesa,girar,muñecos,gol,manillas
+Pool|tacos,bolas,mesa,billar,tronera,blanca,ocho
+Bolos|pinos,chuza,bola,pista,lanzar,strike,derribar
+Dardos|diana,tirar,flechas,puntos,centro,pared,blanco
+Yo nunca|beber,carrete,confesar,dedos,nunca nunca,trago,decir
+Verdad o reto|verdad,reto,desafío,preguntas,fiesta,botella,mentir
+La botella|girar,besos,ronda,fiesta,apuntar,adolescentes,círculo
+Mímica|gestos,actuar,sin hablar,adivinar,películas,señas,manos
+Kino|lotería,números,sorteo,millones,domingo,cartón,premio
+Raspe|raspar,lotería,premio,moneda,tarjeta,suerte,Polla
+Trivia|preguntas,respuestas,saber,conocimiento,puntos,quiz,cultura
 `}
 ];
