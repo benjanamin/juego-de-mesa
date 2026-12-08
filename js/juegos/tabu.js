@@ -12,16 +12,50 @@
     nombre: c.nombre,
     icono: c.icono,
     cartas: c.cartas.split('\n').map(l => l.trim()).filter(Boolean).map(l => {
-      const [nombres, prohibidas = ''] = l.split('|');
+      const [nombres, prohibidas = '', img = ''] = l.split('|');
       const [palabra, ...alias] = nombres.split('=').map(s => s.trim()).filter(Boolean);
       return {
         palabra,
         alias,                   // otros nombres (ej. título en inglés/japonés): se muestran y también están prohibidos
-        prohibidas: prohibidas.split(',').map(s => s.trim()).filter(Boolean)
+        prohibidas: prohibidas.split(',').map(s => s.trim()).filter(Boolean),
+        img: img.trim() || null  // título de Wikipedia (en inglés) para mostrar una imagen de ayuda
       };
     })
   }));
   const catPorId = id => CATS.find(c => c.id === id);
+
+  // ---------- Imágenes de ayuda (desde Wikipedia, solo si hay internet) ----------
+  const imgListas = {};   // título → url ya resuelta (o '' si no hay)
+  const imgPedidas = {};  // título → promesa en curso
+  function urlImagen(titulo) {
+    if (!imgPedidas[titulo]) {
+      imgPedidas[titulo] = fetch('https://en.wikipedia.org/api/rest_v1/page/summary/' +
+          encodeURIComponent(titulo.replace(/ /g, '_')))
+        .then(r => r.ok ? r.json() : null)
+        .then(d => (d && d.thumbnail && d.thumbnail.source) || '')
+        .catch(() => { delete imgPedidas[titulo]; return ''; })
+        .then(url => (imgListas[titulo] = url));
+    }
+    return imgPedidas[titulo];
+  }
+  /** HTML del hueco para la imagen de una carta (vacío si la carta no tiene). */
+  function htmlImagen(c) {
+    if (!c.img || imgListas[c.img] === '') return '';
+    const src = imgListas[c.img];
+    return `<div class="carta-img${src ? ' lista' : ''}"><img alt="" data-wiki="${esc(c.img)}"${src ? ` src="${esc(src)}"` : ''}></div>`;
+  }
+  /** Busca las imágenes pendientes dentro de raiz y las carga. */
+  function cargarImagenes(raiz) {
+    (raiz || document).querySelectorAll('img[data-wiki]:not([src])').forEach(el => {
+      urlImagen(el.dataset.wiki).then(url => {
+        const caja = el.parentNode;
+        if (!url) { if (caja) caja.remove(); return; }
+        el.onload = () => caja && caja.classList.add('lista');
+        el.onerror = () => caja && caja.remove();
+        el.src = url;
+      });
+    });
+  }
 
   const FINES = {
     r3: { tipo: 'rondas', valor: 3, label: '3 rondas' },
@@ -135,7 +169,7 @@
     const prohibidas = carta.prohibidas.length > cuantas
       ? barajar(carta.prohibidas.map((x, k) => k)).slice(0, cuantas).sort((a, b) => a - b).map(k => carta.prohibidas[k])
       : carta.prohibidas;
-    return { clave, categoria: cat.nombre, icono: cat.icono, palabra: carta.palabra, alias: carta.alias, prohibidas };
+    return { clave, categoria: cat.nombre, icono: cat.icono, palabra: carta.palabra, alias: carta.alias, prohibidas, img: carta.img };
   }
 
   function puntosDe(cartas, cfg) {
@@ -411,8 +445,10 @@
           <div class="carta-cat">${actual.icono} ${esc(actual.categoria)}</div>
           <div class="carta-palabra">${esc(actual.palabra)}</div>
           ${actual.alias && actual.alias.length ? `<div class="carta-alias">${actual.alias.map(esc).join(' · ')}</div>` : ''}
+          ${htmlImagen(actual)}
           <div class="carta-sep">no puedes decir</div>
           <ul class="carta-prohibidas">${actual.prohibidas.map(p => `<li>${esc(p)}</li>`).join('')}</ul>`;
+        cargarImagenes(cartaEl);
         cartaEl.classList.remove('entra');
         void cartaEl.offsetWidth; // reinicia la animación
         cartaEl.classList.add('entra');
@@ -852,7 +888,7 @@
   // Núcleo compartido con el modo de varios celulares (tabu-online.js)
   App.tabuNucleo = {
     CATS, FINES, ESTADOS, CICLO, catPorId, cargarConfig,
-    sacarCarta, puntosDe, verificarFin, signo
+    sacarCarta, puntosDe, verificarFin, signo, htmlImagen, cargarImagenes
   };
 
   // ---------- Registro ----------

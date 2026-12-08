@@ -298,6 +298,9 @@ body.modo-juego .vista { padding: 0; max-width: 640px; }
   margin: 12px 0 14px; overflow-wrap: anywhere;
 }
 .carta-alias { margin: -6px 0 12px; font-size: .9rem; font-weight: 700; color: #6b6b94; font-style: italic; }
+.carta-img { margin: 0 auto 12px; height: 0; overflow: hidden; transition: height .25s; }
+.carta-img.lista { height: clamp(90px, 22vh, 170px); }
+.carta-img img { height: 100%; max-width: 100%; object-fit: contain; border-radius: 12px; }
 .carta-sep { font-size: .75rem; color: #c0394b; font-weight: 800; text-transform: uppercase; letter-spacing: .12em; margin-bottom: 8px; }
 .carta-prohibidas { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .carta-prohibidas li {

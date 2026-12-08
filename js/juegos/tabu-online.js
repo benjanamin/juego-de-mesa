@@ -306,7 +306,7 @@
   function nuevaCarta() {
     const s = H();
     const c = N.sacarCarta(s.partida);
-    s.turno.cartas.push({ palabra: c.palabra, alias: c.alias || [], prohibidas: c.prohibidas, categoria: c.categoria, icono: c.icono, estado: 'pendiente' });
+    s.turno.cartas.push({ palabra: c.palabra, alias: c.alias || [], prohibidas: c.prohibidas, categoria: c.categoria, icono: c.icono, img: c.img || null, estado: 'pendiente' });
   }
 
   function evento(tipo) { const s = H(); s.evento = { n: s.evento.n + 1, tipo }; }
@@ -631,7 +631,7 @@
       const veCarta = jid === t.describeId || j.equipoId !== t.equipoId;
       if (s.fase === 'turno' && veCarta && t.cartas.length) {
         const c = t.cartas[t.cartas.length - 1];
-        v.turno.carta = { palabra: c.palabra, alias: c.alias || [], prohibidas: c.prohibidas, categoria: c.categoria, icono: c.icono, n: t.cartas.length };
+        v.turno.carta = { palabra: c.palabra, alias: c.alias || [], prohibidas: c.prohibidas, categoria: c.categoria, icono: c.icono, img: c.img || null, n: t.cartas.length };
       }
       if (s.fase === 'resumen') {
         v.turno.cartas = t.cartas.map(c => ({ palabra: c.palabra, estado: c.estado, canto: c.canto || null, voz: c.voz || null }));
@@ -796,6 +796,7 @@
         hacer({ a: b.dataset.acc, id: b.dataset.id, i: b.dataset.i });
       });
       montarExtras(raiz, v);
+      N.cargarImagenes(raiz);
     });
     if (mismaFase) window.scrollTo(0, y);
     ses.fasePintada = v.fase;
@@ -1014,6 +1015,7 @@
         <div class="carta-cat">${c.icono} ${esc(c.categoria)}</div>
         <div class="carta-palabra">${esc(c.palabra)}</div>
         ${c.alias && c.alias.length ? `<div class="carta-alias">${c.alias.map(esc).join(' · ')}</div>` : ''}
+        ${N.htmlImagen(c)}
         <div class="carta-sep">no puedes decir</div>
         <ul class="carta-prohibidas">${c.prohibidas.map(p => `<li>${esc(p)}</li>`).join('')}</ul>
       </div>`;

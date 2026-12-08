@@ -5,6 +5,7 @@
  * Puede tener más de 5 prohibidas: el juego elige al azar según la dificultad.
  * Otros nombres de la misma palabra van con "=":  Nombre=Alias1=Alias2|prohibidas...
  * (se muestran en chico bajo la palabra y tampoco se pueden decir)
+ * Opcional, una imagen de ayuda:  Palabra|prohibidas|Título del artículo en Wikipedia (inglés)
  * Para agregar una categoría nueva, copia un bloque { id, nombre, icono, cartas }.
  * El id debe ser único y no cambiar (se usa para recordar las cartas ya vistas).
  */
@@ -440,40 +441,40 @@ Miedo|susto,terror,asustado,temblar,valiente
 `},
   {
     id: 'dinosaurios', nombre: 'Dinosaurios y prehistoria', icono: '🦖', cartas: `
-Tiranosaurio Rex|T-Rex,carnívoro,brazos cortos,rey,dientes
-Triceratops|tres,cuernos,herbívoro,escudo,cara
-Velociraptor|Jurassic Park,garra,rápido,inteligente,manada
-Estegosaurio|placas,espalda,cola,púas,cerebro pequeño
-Braquiosaurio|cuello largo,alto,herbívoro,jirafa,grande
-Pterodáctilo|volar,alas,reptil volador,pico,cielo
-Diplodocus|cuello largo,cola,herbívoro,grande,largo
-Anquilosaurio|armadura,coraza,cola,mazo,tanque
-Espinosaurio|vela,espalda,agua,peces,cocodrilo
-Parasaurolophus|cresta,sonido,trompeta,cabeza,pico de pato
-Mosasaurio|mar,reptil marino,agua,Jurassic World,gigante
-Meteorito|extinción,espacio,impacto,cayó,asteroide
-Fósil|hueso,piedra,antiguo,excavar,museo
-Paleontólogo|científico,excavar,huesos,fósiles,dinosaurios
-Jurásico|período,Jurassic Park,era,millones,Triásico
-Mamut|elefante,peludo,colmillos,hielo,extinto
-Tigre dientes de sable|felino,colmillos,prehistórico,Diego,Era de Hielo
-Ámbar|mosquito,resina,amarillo,piedra,ADN
-Huevo de dinosaurio|nido,cáscara,eclosionar,cría,fósil
-Cavernícola|cueva,prehistoria,garrote,fuego,hombre
-Volcán|lava,erupción,montaña,magma,fuego
-Pangea|continente,unido,supercontinente,tierra,placas
-Carnívoro|carne,comer,depredador,herbívoro,cazar
-Herbívoro|plantas,hojas,comer,pasto,vegetariano
-Extinción|desaparecer,meteorito,especies,morir,fin
-Dimetrodon|vela,espalda,reptil,pérmico,antes
-Argentinosaurio|gigante,Argentina,grande,herbívoro,pesado
-Chilesaurus|Chile,Aysén,niño,descubrir,herbívoro
-Paquicefalosaurio|cabeza dura,cabezazo,cráneo,golpe,domo
-Pintura rupestre|cueva,dibujo,prehistoria,pared,cazadores
-Edad de Piedra|prehistoria,herramientas,cavernícola,época,hierro
-Megalodón|tiburón,gigante,dientes,mar,extinto
-Iguanodonte|pulgar,herbívoro,púa,mano,iguana
-Museo de Historia Natural|exhibición,esqueletos,Quinta Normal,ballena,dinosaurios
+Tiranosaurio Rex|T-Rex,carnívoro,brazos cortos,rey,dientes|Tyrannosaurus
+Triceratops|tres,cuernos,herbívoro,escudo,cara|Triceratops
+Velociraptor|Jurassic Park,garra,rápido,inteligente,manada|Velociraptor
+Estegosaurio|placas,espalda,cola,púas,cerebro pequeño|Stegosaurus
+Braquiosaurio|cuello largo,alto,herbívoro,jirafa,grande|Brachiosaurus
+Pterodáctilo|volar,alas,reptil volador,pico,cielo|Pterodactylus
+Diplodocus|cuello largo,cola,herbívoro,grande,largo|Diplodocus
+Anquilosaurio|armadura,coraza,cola,mazo,tanque|Ankylosaurus
+Espinosaurio|vela,espalda,agua,peces,cocodrilo|Spinosaurus
+Parasaurolophus|cresta,sonido,trompeta,cabeza,pico de pato|Parasaurolophus
+Mosasaurio|mar,reptil marino,agua,Jurassic World,gigante|Mosasaurus
+Meteorito|extinción,espacio,impacto,cayó,asteroide|Meteorite
+Fósil|hueso,piedra,antiguo,excavar,museo|Fossil
+Paleontólogo|científico,excavar,huesos,fósiles,dinosaurios|Paleontology
+Jurásico|período,Jurassic Park,era,millones,Triásico|Jurassic
+Mamut|elefante,peludo,colmillos,hielo,extinto|Woolly mammoth
+Tigre dientes de sable|felino,colmillos,prehistórico,Diego,Era de Hielo|Smilodon
+Ámbar|mosquito,resina,amarillo,piedra,ADN|Amber
+Huevo de dinosaurio|nido,cáscara,eclosionar,cría,fósil|Dinosaur egg
+Cavernícola|cueva,prehistoria,garrote,fuego,hombre|Caveman
+Volcán|lava,erupción,montaña,magma,fuego|Volcano
+Pangea|continente,unido,supercontinente,tierra,placas|Pangaea
+Carnívoro|carne,comer,depredador,herbívoro,cazar|Carnivore
+Herbívoro|plantas,hojas,comer,pasto,vegetariano|Herbivore
+Extinción|desaparecer,meteorito,especies,morir,fin|Cretaceous–Paleogene extinction event
+Dimetrodon|vela,espalda,reptil,pérmico,antes|Dimetrodon
+Argentinosaurio|gigante,Argentina,grande,herbívoro,pesado|Argentinosaurus
+Chilesaurus|Chile,Aysén,niño,descubrir,herbívoro|Chilesaurus
+Paquicefalosaurio|cabeza dura,cabezazo,cráneo,golpe,domo|Pachycephalosaurus
+Pintura rupestre|cueva,dibujo,prehistoria,pared,cazadores|Cave painting
+Edad de Piedra|prehistoria,herramientas,cavernícola,época,hierro|Stone Age
+Megalodón|tiburón,gigante,dientes,mar,extinto|Otodus megalodon
+Iguanodonte|pulgar,herbívoro,púa,mano,iguana|Iguanodon
+Museo de Historia Natural|exhibición,esqueletos,Quinta Normal,ballena,dinosaurios|National Museum of Natural History (Chile)
 `},
   {
     id: 'videojuegos', nombre: 'Videojuegos', icono: '🎮', cartas: `
@@ -683,5 +684,62 @@ Mímica|gestos,actuar,sin hablar,adivinar,películas,señas,manos
 Kino|lotería,números,sorteo,millones,domingo,cartón,premio
 Raspe|raspar,lotería,premio,moneda,tarjeta,suerte,Polla
 Trivia|preguntas,respuestas,saber,conocimiento,puntos,quiz,cultura
+`},
+  {
+    id: 'memes', nombre: 'Memes famosos', icono: '😂', cartas: `
+Rickroll|Rick Astley,Never Gonna Give You Up,canción,engañar,link,ochentero
+Doge|perro,Shiba,Inu,moneda,wow,amarillo
+Cheems|perro,Shiba,hamburguesa,Doge,letra m,débil
+This is fine|incendio,fuego,café,tranquilo,perro,todo bien
+Novio distraído|mirar,otra,novia,celos,pareja,calle
+Pepe the Frog=Pepe|rana,verde,triste,feels,sapo
+Trollface|troll,cara,sonrisa,problem,dibujo,blanca
+Forever Alone|solo,cara,llorar,soltero,dibujo,siempre
+Nyan Cat|gato,arcoíris,pop tart,volar,espacio,canción
+Grumpy Cat|gato,enojado,cara,gruñón,amargado,no
+Gato gritándole a la mujer|mujer,gato,mesa,ensalada,gritar,enojada
+Stonks|bolsa,acciones,hombre,flecha,dinero,inversión
+Chad|hombre,mandíbula,alfa,virgen,rubio,perfecto
+Ola k ase|caracol,preguntar,qué haces,ortografía,saludo,ola
+Bad Luck Brian|mala suerte,colegio,foto,chaleco,frenillos,niño
+Success Kid|bebé,puño,playa,éxito,arena,victoria
+Coffin Dance|ataúd,bailar,Ghana,funeral,música,cargar
+Homero en el arbusto|Simpson,arbusto,esconderse,retroceder,desaparecer,amarillo
+Shrek "¿Qué haces en mi pantano?"|ogro,verde,pantano,Burro,gritar,película
+Bob Esponja burlón|mayúsculas,minúsculas,gallina,burlarse,repetir,amarillo
+Leonardo DiCaprio brindando|copa,brindis,Gatsby,actor,champaña,saludo
+John Travolta confundido|Pulp Fiction,perdido,mirar,buscar,confundido,actor
+Drake aprobando|rapero,no,sí,rechazar,naranja,canción
+Spider-Man apuntándose|araña,señalar,iguales,tres,copia,Marvel
+Mujer matemática|ecuaciones,confundida,pensar,números,cálculo,telenovela
+Gigachad|hombre,mandíbula,blanco y negro,fuerte,Chad,musculoso
+Sad Pablo Escobar|narco,triste,esperar,solo,Narcos,columpio
+Disaster Girl|niña,incendio,casa,sonrisa,fuego,mirar
+¿Qué dice el zorro?=What does the fox say|zorro,canción,sonido,noruego,ring ding,disfraz
+Gangnam Style|PSY,caballo,bailar,coreano,K-pop,Oppa
+Harlem Shake|bailar,casco,cambio,caos,video,beat
+Ice Bucket Challenge|hielo,balde,agua,desafío,ELA,mojarse
+Chocolate Rain|canción,lluvia,alejarse micrófono,YouTube,voz,Tay Zonday
+"¡Esto es Esparta!"|300,patada,pozo,rey,griego,Leónidas
+Ah shit, here we go again|GTA,CJ,San Andreas,otra vez,de nuevo,videojuego
+Fue sin querer queriendo|Chavo,barril,Chespirito,llorar,querer,vecindad
+Big Floppa|gato,orejas,caracal,grande,ruso,mirar
+Skibidi Toilet|inodoro,cabeza,baño,canción,niños,cámara
+Sigma|lobo,solitario,alfa,hombre,serio,mentalidad
+Rizz|coquetear,carisma,ligar,conquistar,labia,gen Z
+Ohio|estado,raro,extraño,solo en,Estados Unidos,lugar
+Pikachu sorprendido|boca abierta,Pokémon,sorpresa,amarillo,cara,shock
+No, este es Patricio|teléfono,Bob Esponja,estrella,Crustáceo,rosado,llamar
+It's Morbin' Time|Morbius,vampiro,Marvel,Jared Leto,frase,película
+Hide the Pain Harold=Harold|abuelo,sonrisa,dolor,fingir,canoso,foto
+Change my mind|mesa,cartel,convénceme,taza,campus,discutir
+Kermit tomando té|rana,té,Muppets,not my business,verde,taza
+Megamente "¿Sin...?"|azul,cabeza,villano,preguntar,DreamWorks,sin
+El Risitas|reír,español,cuñao,paella,carcajada,entrevista
+Chill guy|perro,relajado,suéter,manos en los bolsillos,tranquilo,dibujo
+Moai|cabeza,piedra,Isla de Pascua,emoji,serio,estatua
+Tralalero Tralala|tiburón,zapatillas,italiano,brainrot,TikTok,inteligencia artificial
+Bombardiro Crocodilo|cocodrilo,avión,italiano,brainrot,bombardero,TikTok
+Capybara=Capibara|roedor,tranquilo,canción,ok I pull up,agua,naranja
 `}
 ];

@@ -1,6 +1,6 @@
 // Cache para que la app funcione sin internet una vez instalada.
 // Estrategia "red primero": siempre intenta la versión nueva y usa la copia si no hay conexión.
-const CACHE = 'juegos-de-mesa-v9';
+const CACHE = 'juegos-de-mesa-v10';
 const ARCHIVOS = [
   './', './index.html', './css/estilos.css', './js/app.js',
   './js/datos/tabu-palabras.js', './js/juegos/tabu.js', './manifest.json', './icono.svg',
