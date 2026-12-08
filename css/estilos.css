@@ -473,3 +473,77 @@ body.modo-juego .vista { padding: 0; max-width: 640px; }
 .aprobacion ul { margin: 0; padding-left: 20px; line-height: 1.5; }
 .aprobacion p { margin: 0; }
 .oculto { display: none !important; }
+
+/* ---------- Echa la Talla ---------- */
+.talla { display: flex; flex-direction: column; gap: 14px; }
+.talla-pregunta {
+  position: relative; background: #0b0b14; color: #fff; border: 2px solid #f4f4ff;
+  border-radius: 20px; padding: 22px 18px 26px; box-shadow: var(--sombra);
+  font-size: clamp(1.2rem, 5vw, 1.5rem); font-weight: 800; line-height: 1.4;
+}
+.talla-pregunta.ganadora { border-color: #ffc145; box-shadow: 0 0 0 4px color-mix(in srgb, #ffc145 35%, transparent), var(--sombra); }
+.talla-pide {
+  position: absolute; right: 12px; bottom: -12px; padding: 3px 12px; border-radius: 999px;
+  background: #b388ff; color: #1b0f33; font-size: .8rem; font-weight: 900; text-transform: uppercase; letter-spacing: .05em;
+}
+.hueco { display: inline-block; width: 4.5em; border-bottom: 3px solid #b388ff; transform: translateY(-.2em); }
+.relleno { color: #c9a7ff; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+
+.talla-mano { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.talla-carta {
+  position: relative; background: #fffdf7; color: #1d1d3f; border-radius: 14px; padding: 12px 12px 14px;
+  min-height: 104px; font-weight: 800; font-size: 1rem; line-height: 1.3; cursor: pointer;
+  border: 3px solid transparent; box-shadow: 0 6px 16px rgba(0, 0, 0, .35);
+  transition: transform .1s, border-color .1s; user-select: none; overflow-wrap: anywhere;
+}
+.talla-carta:active { transform: scale(.97); }
+.talla-carta.sel { border-color: #b388ff; transform: translateY(-4px); box-shadow: 0 0 0 3px color-mix(in srgb, #b388ff 40%, transparent), 0 10px 20px rgba(0, 0, 0, .4); }
+.talla-carta.blanca { background: #f1ecff; border-style: dashed; border-color: #b388ff; }
+.talla-carta.blanca.sel { border-style: solid; grid-column: 1 / -1; }
+.talla-blanca-txt { display: flex; flex-direction: column; gap: 4px; color: #5b3fa0; }
+.talla-blanca-txt small { font-weight: 600; opacity: .8; }
+.talla-orden {
+  position: absolute; top: -10px; right: -8px; width: 28px; height: 28px; border-radius: 50%;
+  display: grid; place-items: center; background: #b388ff; color: #1b0f33; font-weight: 900;
+}
+.talla-escribir {
+  width: 100%; resize: none; border: 0; border-radius: 10px; padding: 8px; background: #fff;
+  color: #1d1d3f; font: inherit; font-weight: 700; outline: 2px solid #b388ff;
+}
+
+.talla-rol {
+  padding: 12px 14px; border-radius: var(--radio); background: var(--sup); border: 1px solid var(--borde);
+  line-height: 1.45; text-align: center;
+}
+.talla-progreso { text-align: center; color: var(--suave); margin: 8px 0 0; }
+.talla-progreso b { color: var(--texto); }
+[data-zona="estado"] { display: flex; flex-direction: column; gap: 8px; }
+.mm-item.desconectado { opacity: .5; }
+.mm-item small { color: var(--suave); font-weight: 600; }
+
+.talla-respuestas { display: flex; flex-direction: column; gap: 10px; }
+.talla-resp {
+  display: flex; flex-direction: column; gap: 6px; text-align: left; width: 100%;
+  background: #fffdf7; color: #1d1d3f; border: 3px solid transparent; border-radius: 16px;
+  padding: 14px; font-weight: 700; font-size: 1.05rem; line-height: 1.4; box-shadow: 0 6px 16px rgba(0, 0, 0, .3);
+}
+.talla-resp .relleno { color: #6a3fd1; }
+.talla-resp .hueco { border-color: #6a3fd1; }
+button.talla-resp:active { transform: scale(.98); }
+.talla-resp.marcada { border-color: #ffc145; background: #fff6da; transform: scale(1.01); }
+.talla-mia, .talla-autor { font-size: .82rem; color: #6b6b94; font-weight: 700; }
+.talla-autor { align-self: flex-end; }
+
+.talla-quien {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 10px 14px; border-radius: var(--radio); background: color-mix(in srgb, #b388ff 20%, var(--sup)); border: 2px solid #b388ff;
+}
+.talla-quien .btn-chico { align-self: center; }
+.talla-host { color: var(--suave); }
+.talla-host summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
+.talla-host .btn { margin-top: 8px; }
+
+.chip-adulto { border-color: #ff8a3d; }
+.chip-adulto.on { background: #ff6a3d; border-color: #ff6a3d; }
+.etiqueta-18 { font-size: .7rem; padding: 1px 6px; border-radius: 6px; background: #ff4d5e; color: #fff; }
+.talla .btn-primario:not([style]) { background: #8f5cff; }

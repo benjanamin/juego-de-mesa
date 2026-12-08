@@ -688,7 +688,8 @@
       if (location.hash !== '#/unirse/' + cod) history.replaceState(null, '', '#/unirse/' + cod);
       const yo = Red.miId();
       iniciarSesion({ rol: 'invitado', yo, codigo: cod, motivo: 'conectando' });
-      ses.red = Red.invitado(cod, { id: yo, nombre }, {
+      // Los manejadores se pueden reemplazar: si la sala es de otro juego, ese juego toma la conexión
+      const h = {
         alConexion(ok, motivo) {
           if (!ses) return;
           ses.conectado = ok;
@@ -698,10 +699,19 @@
         },
         alMensaje(msg) {
           if (!ses) return;
+          const otro = msg.juego && msg.juego !== 'tabu' && App.salasJuegos && App.salasJuegos[msg.juego];
+          if (otro) {
+            const red = ses.red;
+            ses.red = null;     // la conexión sigue viva: se la lleva el otro juego
+            cerrarSesion();
+            otro.tomar(app, { red, h, codigo: cod, yo, msg });
+            return;
+          }
           if (typeof msg.ahora === 'number') ses.desfase = msg.ahora - Date.now();
           if (msg.t === 'estado') { ses.v = msg.v; pintar(); }
         }
-      });
+      };
+      ses.red = Red.invitado(cod, { id: yo, nombre }, h);
       pintar();
     };
 

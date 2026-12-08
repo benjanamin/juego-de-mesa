@@ -7,6 +7,11 @@ App web para jugar en equipo desde el PC o el celular. Sin instalaciones ni depe
   (chilenismos, comida chilena, comida del mundo, Chile, personajes de anime, títulos de anime,
   series, películas, conceptos, dinosaurios, videojuegos, animales, objetos y deportes/juegos).
   Las cartas pueden tener hasta 7 prohibidas y en cada partida se eligen al azar (3, 5 o todas).
+- **🃏 Echa la Talla**: completa la frase de la carta negra con la carta más graciosa de tu mano;
+  un juez rotativo elige la mejor sin saber de quién es. 5 categorías (Chilensis, Carrete y Pololeo,
+  Familia/Pega/Colegio, Internet/Anime/Juegos y 🔥 Sin Filtro +18, apagada por defecto),
+  cartas en blanco para escribir y cambio de mano una vez por partida. Se juega con un solo
+  celular (pasándolo) o cada uno con el suyo (recomendado).
 
 ## Cómo jugar
 - **En el PC:** abre `index.html` con doble clic.
@@ -19,6 +24,9 @@ App web para jugar en equipo desde el PC o el celular. Sin instalaciones ni depe
 Equipos, puntajes, historial y partidas a medias se guardan en el navegador (localStorage).
 
 ### Cada uno con su celular 📡
+En **Echa la Talla** el botón "Cada uno con su celular" crea la sala igual; los demás entran por
+el mismo **🔗 Unirse a una sala** y la app los lleva solita al juego de esa sala.
+
 En los ajustes de No lo Digas toca **"Cada uno con su celular"**: ese aparato crea una sala
 (es el anfitrión y lleva la partida). Los demás entran con el código, el QR o el link
 (menú → 🔗 Unirse a una sala). Quien describe ve la carta; su equipo solo ve el reloj; los
@@ -37,16 +45,22 @@ index.html               Página principal
 css/estilos.css          Estilos
 js/app.js                Núcleo: menú, equipos, marcador general, sonido
 js/juegos/tabu.js        Juego "No lo Digas"
-js/juegos/tabu-online.js "No lo Digas" con varios celulares (salas)
+js/juegos/tabu-online.js "No lo Digas" con varios celulares (salas) + "Unirse a una sala"
+js/juegos/talla.js       Juego "Echa la Talla" (un celular y salas)
 js/red.js                Conexión entre celulares (anfitrión / invitado)
 js/vendor/               PeerJS y generador de QR
 js/datos/tabu-palabras.js Banco de palabras (fácil de editar)
+js/datos/talla-cartas.js  Cartas de Echa la Talla (fácil de editar)
 sw.js, manifest.json     Modo app / offline
 ```
 
 ## Agregar palabras
 Edita `js/datos/tabu-palabras.js`. Cada línea es:
 `Palabra|prohibida1,prohibida2,prohibida3,prohibida4,prohibida5`
+
+## Agregar cartas a Echa la Talla
+Edita `js/datos/talla-cartas.js`. En `preguntas` cada línea es una carta negra y `____` marca el
+espacio (máximo 2). En `respuestas` cada línea es una carta blanca, en minúscula y sin punto final.
 
 ## Agregar un juego nuevo
 1. Crea `js/juegos/mi-juego.js` con `App.registrarJuego({ id, nombre, icono, color, descripcion, jugadores, abrir(app) {...} })`.
