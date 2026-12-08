@@ -73,6 +73,22 @@ La nueva cadena de comida rápida chilena solo vende ____.
 En el terremoto del 2010, mi tío rescató primero ____.
 Mi sueldo alcanza para el arriendo, la Bip y ____.
 En el sur de Chile, en vez de Viejito Pascuero, llega ____.
+"Estamos bien en el refugio los 33"... y también ____.
+La nueva colusión: los supermercados se pusieron de acuerdo para subirle el precio a ____.
+En el apagón nacional, mi familia sobrevivió gracias a ____.
+Con el retiro del 10% me compré ____.
+El palo de Pinilla en el Mundial en realidad fue culpa de ____.
+El nuevo personaje de 31 Minutos es ____.
+El chupacabras de Calama en realidad era ____.
+En la franja del No, entre el arcoíris y los bailes, salía ____.
+El Chino Ríos llegó a ser número 1 del mundo gracias a ____.
+Este año la Teletón cierra con Don Francisco cantando junto a ____.
+Lo que de verdad encontraron los mineros en la mina San José: ____.
+En la nevazón de Santiago, los santiaguinos hicieron un mono de nieve con forma de ____.
+Sábados Gigantes vuelve con un nuevo segmento: "El Chacal de ____".
+En el cacerolazo, mi vecina en vez de una olla golpeaba ____.
+El 27F lo único que se salvó en mi casa fue ____.
+La Copa América del 2015 la celebré con ____ y ____.
 `,
     respuestas: `
 un completo italiano con harta palta
@@ -223,6 +239,36 @@ un mote con huesillo en Navidad
 el queso de cabeza
 la prieta de la abuela
 la empanada frita con queso
+el rescate de los 33
+la cápsula Fénix 2
+un papelito que dice "estamos bien en el refugio los 33"
+el 27F
+la colusión del papel confort
+la colusión de los pollos
+el apagón nacional
+el retiro del 10%
+el palo de Pinilla
+la Copa América del 2015
+el penal de Alexis en la final
+el Chino Ríos número 1 del mundo
+el chupacabras de Calama
+la franja del No
+el arcoíris de "Chile, la alegría ya viene"
+Tulio Triviño
+Calcetín con Rombos Man
+Don Francisco cantando en la Teletón
+el Chacal de la Trompeta
+un cacerolazo a las 10 de la noche
+la nevazón en Santiago
+el Ferrari de Vidal chocado
+la visita del Papa en el 87
+Yingo
+Rojo, el programa de talentos
+el Mundial del 62
+los bonos de la pandemia
+la cuarentena con permiso en Comisaría Virtual
+el Transantiago el primer día
+la pifia de la Quinta Vergara
 `
   },
   {
@@ -815,6 +861,8 @@ Lo que se me escapó en la clase de yoga: ____.
 El nuevo servicio del motel: ____ incluido en la tarifa.
 La razón de mi divorcio: ____ y ____.
 En la confesión le conté al cura sobre ____ y se desmayó.
+La ONEMI mandó una alerta de tsunami, pero solo decía "____".
+El reportaje del matinal: "Los últimos minutos de ____".
 `,
     respuestas: `
 un consolador con forma de empanada
@@ -949,6 +997,14 @@ la mano en el bolsillo del pantalón de buzo
 un catre de bronce
 la teleserie erótica de la madrugada
 el canal codificado de los noventa
+el avión de Felipe Camiroaga
+la alerta de tsunami que nunca llegó
+la ONEMI avisando tarde
+el cadáver que flotaba en el Mapocho
+el velorio de un animador de matinal
+un minero que se quedó en la mina por gusto
+el temblor que me pilló en la ducha
+el ataúd del 27F que salió flotando
 `
   }
 ];
