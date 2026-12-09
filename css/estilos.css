@@ -550,3 +550,114 @@ button.talla-resp:active { transform: scale(.98); }
 .chip-adulto.on { background: #ff6a3d; border-color: #ff6a3d; }
 .etiqueta-18 { font-size: .7rem; padding: 1px 6px; border-radius: 6px; background: #ff4d5e; color: #fff; }
 .talla .btn-primario:not([style]) { background: #8f5cff; }
+
+/* ---------- Pista Clave ---------- */
+.pc { display: flex; flex-direction: column; gap: 12px; }
+.pc-marcador { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pc-lado {
+  display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-radius: 14px;
+  background: var(--sup); border: 2px solid color-mix(in srgb, var(--c) 35%, transparent);
+  transition: box-shadow .2s, border-color .2s;
+}
+.pc-lado.activo { border-color: var(--c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 30%, transparent); }
+.pc-lado-nombre { font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pc-lado b { font-size: 1.6rem; color: var(--c); }
+.pc-lado small { color: var(--suave); }
+
+.pc-turno {
+  display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center;
+  padding: 12px; border-radius: var(--radio);
+  background: color-mix(in srgb, var(--c) 16%, var(--sup)); border: 2px solid var(--c);
+}
+.pc-turno p { margin: 0; }
+.pc-turno-quien { font-weight: 800; }
+.pc-pista { font-size: 1.6rem; font-weight: 900; letter-spacing: .04em; text-transform: uppercase; }
+.pc-pista span {
+  display: inline-block; min-width: 1.6em; padding: 0 .3em; border-radius: 10px;
+  background: var(--c); color: #fff; text-align: center;
+}
+.pc-rol {
+  padding: 8px 12px; border-radius: 12px; text-align: center; font-size: .92rem;
+  background: color-mix(in srgb, var(--c) 14%, var(--sup)); border-left: 5px solid var(--c);
+}
+
+.pc-form { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.pc-form .input { text-align: center; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; }
+.pc-numeros { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.pc-num {
+  width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--borde);
+  background: var(--sup2); font-weight: 800;
+}
+.pc-num.on { background: var(--c, var(--primario)); border-color: transparent; color: #fff; }
+
+.pc-confirmar {
+  position: sticky; top: 8px; z-index: 5;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px;
+  padding: 8px 12px; border-radius: 14px; background: #ffc145; color: #2a2340; box-shadow: var(--sombra);
+}
+.pc-confirmar .btn-sec { color: #2a2340; border-color: rgba(0, 0, 0, .25); background: rgba(255, 255, 255, .5); }
+
+.pc-tablero { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.pc-carta {
+  position: relative; min-height: 62px; padding: 6px 3px 12px;
+  display: flex; align-items: center; justify-content: center; text-align: center;
+  border: 2px solid #d9cfb4; border-radius: 10px; background: #f3ecd9; color: #2a2340;
+  font-weight: 800; font-size: clamp(.58rem, 2.6vw, .95rem); line-height: 1.1;
+  text-transform: uppercase; overflow-wrap: anywhere;
+  transition: transform .12s, background .25s, box-shadow .2s;
+}
+.pc-carta.largo { font-size: clamp(.5rem, 2.25vw, .85rem); letter-spacing: -.02em; }
+.pc-carta.muy-largo { font-size: clamp(.44rem, 1.95vw, .78rem); letter-spacing: -.03em; }
+.pc-carta:not(.quieto):active { transform: scale(.95); }
+.pc-carta.quieto { cursor: default; }
+.pc-carta.sel { box-shadow: 0 0 0 3px #ffc145, 0 8px 16px rgba(0, 0, 0, .4); transform: scale(1.05); z-index: 1; }
+.pc-carta.t-a { background: #ff5d73; border-color: #ff5d73; color: #fff; }
+.pc-carta.t-b { background: #3fa7ff; border-color: #3fa7ff; color: #fff; }
+.pc-carta.t-n { background: #9a917a; border-color: #9a917a; color: #f3ecd9; }
+.pc-carta.t-x { background: #0b0b14; border-color: var(--tabu); color: #fff; }
+.pc-carta.rev .pc-palabra { opacity: .9; }
+.pc-carta.nueva { animation: pc-voltear .45s ease-out; }
+@keyframes pc-voltear { 0% { transform: rotateY(90deg) scale(.9); } 100% { transform: none; } }
+.pc-icono { position: absolute; top: 1px; right: 3px; font-size: .8rem; }
+.pc-marcas {
+  position: absolute; left: 2px; right: 2px; bottom: 1px; font-size: .55rem; font-weight: 700;
+  color: #8a5a00; text-transform: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* Clave: la ven los jefes (y todos al final de la partida) */
+.pc-carta.k-a, .pc-tablero.ver-clave .pc-carta[data-k="a"] { background: #ffd9df; border-color: #ff5d73; box-shadow: inset 0 0 0 3px #ff5d73; }
+.pc-carta.k-b, .pc-tablero.ver-clave .pc-carta[data-k="b"] { background: #d6ebff; border-color: #3fa7ff; box-shadow: inset 0 0 0 3px #3fa7ff; }
+.pc-carta.k-n, .pc-tablero.ver-clave .pc-carta[data-k="n"] { background: #e6dfcb; border-color: #b9ae90; }
+.pc-carta.k-x, .pc-tablero.ver-clave .pc-carta[data-k="x"] { background: #2b2b3a; border-color: var(--tabu); color: #fff; }
+.pc-tablero.fin .pc-carta:not(.rev) { opacity: .7; }
+
+.pc-ganador {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center;
+  padding: 16px; border-radius: var(--radio);
+  background: color-mix(in srgb, var(--c) 22%, var(--sup)); border: 2px solid var(--c);
+}
+.pc-ganador p { margin: 0; color: var(--suave); }
+.pc-copa { font-size: 3rem; animation: aparecer .4s ease-out; }
+
+.pc-log { color: var(--suave); }
+.pc-log summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
+.pc-log ul { margin: 0; padding-left: 4px; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: .9rem; }
+.pc-log b { color: var(--texto); text-transform: uppercase; }
+
+.pc-equipos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pc-equipo {
+  display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: var(--radio);
+  background: var(--sup); border-top: 4px solid var(--c);
+}
+.pc-equipo h3 { font-size: 1rem; }
+.pc-equipo small { color: var(--suave); }
+
+.pc-elegir { display: flex; align-items: center; gap: 10px; }
+.pc-elegir > span { font-size: 1.4rem; }
+.pc-dialogo { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; }
+.codigo-input { text-align: center; font-size: 2rem; font-weight: 900; letter-spacing: .3em; text-transform: uppercase; }
+
+@media (min-width: 600px) {
+  .pc-tablero { gap: 8px; }
+  .pc-carta { min-height: 76px; }
+}

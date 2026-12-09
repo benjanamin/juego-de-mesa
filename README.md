@@ -12,6 +12,10 @@ App web para jugar en equipo desde el PC o el celular. Sin instalaciones ni depe
   Familia/Pega/Colegio, Internet/Anime/Juegos y 🔥 Sin Filtro +18, apagada por defecto),
   cartas en blanco para escribir y cambio de mano una vez por partida. Se juega con un solo
   celular (pasándolo) o cada uno con el suyo (recomendado).
+- **🕵️ Pista Clave**: dos equipos y 25 palabras. El jefe de pistas de cada equipo da una sola
+  palabra + un número para que su equipo encuentre sus palabras; hay neutras y una bomba 💣.
+  Se juega cada uno con su celular (salas) o con un tablero compartido: los jefes ven la clave en
+  su celular escribiendo el código de 4 letras del tablero (funciona sin internet).
 
 ## Cómo jugar
 - **En el PC:** abre `index.html` con doble clic.
@@ -47,10 +51,12 @@ js/app.js                Núcleo: menú, equipos, marcador general, sonido
 js/juegos/tabu.js        Juego "No lo Digas"
 js/juegos/tabu-online.js "No lo Digas" con varios celulares (salas) + "Unirse a una sala"
 js/juegos/talla.js       Juego "Echa la Talla" (un celular y salas)
+js/juegos/pista-clave.js Juego "Pista Clave" (tablero compartido y salas)
 js/red.js                Conexión entre celulares (anfitrión / invitado)
 js/vendor/               PeerJS y generador de QR
 js/datos/tabu-palabras.js Banco de palabras (fácil de editar)
 js/datos/talla-cartas.js  Cartas de Echa la Talla (fácil de editar)
+js/datos/pista-palabras.js Palabras de Pista Clave (separadas por coma)
 sw.js, manifest.json     Modo app / offline
 ```
 
