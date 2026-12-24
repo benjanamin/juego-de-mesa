@@ -27,7 +27,7 @@ App web para jugar en equipo desde el PC o el celular. Sin instalaciones ni depe
 - **🏛️ Pitutolandia**: senadores que proponen proyectos absurdos, reparten pegas, coimean, chantajean y votan
   en secreto. 3 a 5 jugadores, cada uno con su celular. Reglas inspiradas en *Corruptia*.
 - **🔥 ¡Se Quemó el Asado!**: juego de tentar la suerte. Llena tu parrilla carta a carta y sirve antes de que
-  te salga una comida repetida. Pebre, carbón, rociador, quiltro y cuñado opinólogo. 2 a 8 jugadores, con un
+  te salga una comida repetida. Comidas del 0 al 12, con tantas copias como su número. Pebre, carbón, rociador, quiltro, cuñado opinólogo y suegros. 2 a 8 jugadores, con un
   solo celular (sin internet) o en sala.
 
 ## Cómo jugar

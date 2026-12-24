@@ -5,7 +5,7 @@
  * Rutas:  #/juego/asado       → portada, ajustes y partida en un solo celular
  *         #/juego/asado/sala  → crear sala (anfitrión)
  *
- * Cartas (texto): 'c1'…'c10' comida · 'p2','p4','p6' pebre · 'b' carbón · 'r' rociador · 'q' quiltro · 'u' cuñado
+ * Cartas (texto): 'c0'…'c12' comida · 'p2','p4','p6' pebre · 'b' carbón · 'r' rociador · 'q' quiltro · 'u' cuñado · 'm' suegra · 'h' suegro
  */
 (function () {
   'use strict';
@@ -17,14 +17,23 @@
   const BONO = 15;
   const METAS = [[80, '80 · corta'], [150, '150 · normal'], [220, '220 · larga']];
 
-  // [emoji, nombre, copias]; el valor de la comida es su posición (1 a 10)
+  // [emoji, nombre]; el valor es la posición (0 a 12) y hay tantas copias como el valor (del 0, una sola)
   const COMIDAS = [
-    ['🍅', 'Tomate', 3], ['🍄', 'Champiñón', 3], ['🥔', 'Papa', 4], ['🌽', 'Choclo', 4], ['🧀', 'Queso', 5],
-    ['🌭', 'Choripán', 5], ['🍗', 'Pollo', 6], ['🍢', 'Anticucho', 6], ['🍖', 'Costillar', 7], ['🥩', 'Lomo', 7]
+    ['🥬', 'Lechuga'], ['🍅', 'Tomate'], ['🧅', 'Cebolla'], ['🍄', 'Champiñón'], ['🥔', 'Papa'], ['🌽', 'Choclo'], ['🧀', 'Queso'],
+    ['🌭', 'Choripán'], ['🍗', 'Pollo'], ['🍢', 'Anticucho'], ['🥓', 'Panceta'], ['🍖', 'Costillar'], ['🥩', 'Lomo']
   ];
+  const copias = v => Math.max(1, v);
   const ESPECIALES = {
     p2: ['🥣', 'Pebre +2', 1], p4: ['🥣', 'Pebre +4', 1], p6: ['🥣', 'Pebre +6', 1],
-    b: ['⚫', 'Carbón', 2], r: ['💦', 'Rociador', 3], q: ['🐕', 'Quiltro', 3], u: ['🤓', 'Cuñado', 3]
+    b: ['⚫', 'Carbón', 2], r: ['💦', 'Rociador', 3], q: ['🐕', 'Quiltro', 3], u: ['🤓', 'Cuñado', 3],
+    m: ['👵', 'Suegra', 2], h: ['👴', 'Suegro', 2]
+  };
+  // Cartas que se le mandan a un rival, con la pregunta que ve quien las saca
+  const PREGUNTAS = {
+    q: '🐕 ¿A quién le roba su mejor comida el quiltro?',
+    u: '🤓 ¿A quién obligas a sacar otra carta en su próximo turno?',
+    m: '👵 ¿A quién sienta a la mesa la suegra? Sirve al tiro y no sigue en la ronda.',
+    h: '👴 ¿A quién sienta a la mesa el suegro? Sirve al tiro y no sigue en la ronda.'
   };
 
   // =====================================================================
@@ -32,14 +41,14 @@
   // =====================================================================
   const esComida = c => c[0] === 'c';
   const valor = c => Number(c.slice(1));
-  const info = c => (esComida(c) ? COMIDAS[valor(c) - 1] : ESPECIALES[c]);
+  const info = c => (esComida(c) ? COMIDAS[valor(c)] : ESPECIALES[c]);
   const jug = (s, k) => s.jugadores.find(j => j.k === k);
   const nom = (s, k) => (jug(s, k) || {}).nombre || '¿?';
   const jugando = s => s.orden.filter(k => s.p[k].estado === 'juega');
 
   function mazoNuevo() {
     const m = [];
-    COMIDAS.forEach((x, i) => { for (let n = 0; n < x[2]; n++) m.push('c' + (i + 1)); });
+    COMIDAS.forEach((x, v) => { for (let n = 0; n < copias(v); n++) m.push('c' + v); });
     Object.keys(ESPECIALES).forEach(c => { for (let n = 0; n < ESPECIALES[c][2]; n++) m.push(c); });
     return barajar(m);
   }
@@ -155,7 +164,7 @@
         }
         avisar(s, 'carta', `${quien} puso ${nombre} en la parrilla`, k, c);
       }
-    } else if (c === 'q' || c === 'u') {
+    } else if (PREGUNTAS[c]) {
       s.descarte.push(c);
       if (objetivos(s, c).length) {
         s.fase = 'elegir';
@@ -189,6 +198,11 @@
       p.comida = p.comida.filter(c => c !== mejor);
       s.descarte.push(mejor);
       avisar(s, 'robo', `🐕 El quiltro le robó ${info(mejor)[1]} a ${nom(s, para)}`, para, 'q');
+    } else if (s.pend === 'm' || s.pend === 'h') {
+      p.estado = 'servido';
+      p.obligado = false;
+      const frase = s.pend === 'm' ? '👵 «¡Ya, a la mesa, que se enfría!»' : '👴 «¡Córtala con la parrilla y siéntate!»';
+      avisar(s, 'robo', `${frase}: ${nom(s, para)} sirve con ${puntosDe(p)} puntos`, para, s.pend);
     } else {
       p.obligado = true;
       avisar(s, 'robo', `🤓 «Déjalo un ratito más»: ${nom(s, para)} no puede servir en su próximo turno`, para, 'u');
@@ -255,7 +269,7 @@
 
   function htmlCarta(c, clase) {
     const [emoji, nombre] = info(c);
-    const tono = esComida(c) ? 130 - valor(c) * 13 : 215;
+    const tono = esComida(c) ? 130 - valor(c) * 11 : 215;
     return `<span class="as-carta ${clase || ''}" style="--h:${tono}" title="${nombre}">
       ${esComida(c) ? `<b>${valor(c)}</b>` : ''}<i>${emoji}</i><small>${nombre}</small></span>`;
   }
@@ -288,7 +302,7 @@
     }
     const titulo = `<h2 class="centrado">${v.local ? 'Juega ' + esc(j.nombre) : '¡Te toca!'}</h2>`;
     if (v.fase === 'elegir') {
-      return `${titulo}<p class="ayuda centrado">${v.pend === 'q' ? '🐕 ¿A quién le roba su mejor comida el quiltro?' : '🤓 ¿A quién obligas a sacar otra carta en su próximo turno?'}</p>
+      return `${titulo}<p class="ayuda centrado">${PREGUNTAS[v.pend]}</p>
         <div class="fila-botones">${v.objetivos.map(k => `<button type="button" class="btn btn-primario" style="--c:${de(v, k).color}"
           data-acc="mandar" data-k="${k}" ${n}>${esc(de(v, k).nombre)}</button>`).join('')}</div>`;
     }
@@ -373,7 +387,8 @@
       <li><b>🍽️ Servir:</b> sales de la ronda y aseguras tus puntos. Necesitas al menos una comida.</li></ul>
     <p>Si sacas una <b>comida que ya tienes</b>, se te quema el asado: 0 puntos en esa ronda.</p>
     <h3>Las comidas</h3>
-    <p>Valen de 1 a 10. Las más valiosas son también las más repetidas: ${COMIDAS.map((x, i) => `${x[0]} ${x[1]} vale ${i + 1} (${x[2]} cartas)`).join(', ')}.</p>
+    <p>Valen de 0 a 12 y hay tantas cartas de cada una como su número: 12 lomos, 11 costillares… y una sola lechuga, que vale 0. Mientras más vale, más fácil es que se repita.</p>
+    <p>${COMIDAS.map((x, v) => `${v} ${x[0]} ${x[1]}`).join(' · ')}</p>
     <h3>Parrilla llena</h3>
     <p>Con <b>${LLENA} comidas distintas</b> ganas ${BONO} puntos extra y la ronda termina al tiro. Los que seguían jugando suman lo que tenían.</p>
     <h3>Cartas especiales</h3>
@@ -381,7 +396,9 @@
       <li>⚫ <b>Carbón:</b> tu comida más valiosa cuenta una vez más.</li>
       <li>💦 <b>Rociador:</b> te salva de quemarte una vez. Solo puedes guardar uno.</li>
       <li>🐕 <b>Quiltro:</b> le roba la comida más valiosa a un rival que siga jugando (y nadie se la come).</li>
-      <li>🤓 <b>Cuñado:</b> «déjalo un ratito más». Un rival no puede servir en su próximo turno.</li></ul>
+      <li>🤓 <b>Cuñado:</b> «déjalo un ratito más». Un rival no puede servir en su próximo turno.</li>
+      <li>👵👴 <b>Suegra y Suegro:</b> «¡a la mesa!». Un rival con comida en la parrilla sirve al tiro: asegura sus puntos,
+        pero no sigue jugando esa ronda. Los dos hacen lo mismo.</li></ul>
     <h3>Fin de la partida</h3>
     <p>Cuando alguien llega a la meta al cerrar una ronda, gana quien tenga más puntos. Si hay empate en el primer lugar, se juega otra ronda.</p>`;
 
