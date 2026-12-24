@@ -1,0 +1,786 @@
+/*
+ * "Pingüinos al Aire": comunicación contra el reloj. La torre de control ve las instrucciones y la
+ * cabina ve el panel del avión; la torre tiene que explicar con palabras qué hay que mover o apretar.
+ *
+ * Todo el vuelo (panel e instrucciones) sale de un CÓDIGO de 4 letras: el mismo código genera lo mismo
+ * en cualquier aparato. Por eso se puede jugar sin internet: el panel en un aparato y, en otro, la
+ * torre escribiendo el código.
+ *
+ * Rutas:  #/juego/pinguinos                → ajustes (y panel en un aparato)
+ *         #/juego/pinguinos/sala           → crear sala (anfitrión)
+ *         #/juego/pinguinos/torre[/CODIGO] → torre de control sin sala
+ */
+(function () {
+  'use strict';
+  const { Store, esc, vibrar } = App.util;
+  const { segmentos, qrSvg, linkA } = App.salaUtil;
+  const ID = 'pinguinos';
+  const NOMBRE = 'Pingüinos al Aire';
+  const LETRAS = 'BCDFGHJKLMNPQRSTVWXZ';
+  const CARTAS = 5;
+  const META = 12;
+  const HIELO = 5;      // toques para romper el hielo de un error
+  const GRACIA = 450;   // ms tras terminar una carta en que no se castiga un toque atrasado
+
+  const NIVELES = [
+    { nombre: 'Aprendiz', seg: 45, pasos: 3 },
+    { nombre: 'Piloto', seg: 35, pasos: 5 },
+    { nombre: 'Capitán', seg: 30, pasos: 5 }
+  ];
+  const RONDAS_COOP = { 2: 4, 3: 6, 4: 4, 5: 5, 6: 6 };
+  const RANGOS = [ // promedio de puntos por vuelo
+    [7, '👑', 'Pingüinos Emperadores', 'Aterrizaje perfecto. Los pasajeros aplaudieron (y por una vez correspondía).'],
+    [5.2, '🧑‍✈️', 'Capitanes de verdad', 'Aterrizaje suave. Solo se cayó un café.'],
+    [3.7, '🛫', 'Copilotos decentes', 'Llegaron. No a la ciudad correcta, pero llegaron.'],
+    [2.5, '🐥', 'Polluelos con licencia', 'El avión aterrizó. La maleta y una de las alas, no.'],
+    [0, '🥚', 'Huevitos', 'Por algo los pingüinos no vuelan.']
+  ];
+
+  // =====================================================================
+  //  GENERADOR (determinista a partir del código)
+  // =====================================================================
+  function azarDe(texto) {
+    let h = 2166136261;
+    for (let i = 0; i < texto.length; i++) { h ^= texto.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return () => {
+      h = (h + 0x6D2B79F5) | 0;
+      let t = Math.imul(h ^ (h >>> 15), 1 | h);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  /** La última letra del código guarda el nivel. */
+  const nivelDe = codigo => LETRAS.indexOf(codigo[3]) % 3;
+  const codigoValido = c => /^[A-Z]{4}$/.test(c) && [...c].every(l => LETRAS.includes(l));
+  function codigoVuelo(nivel) {
+    const una = lista => lista[Math.floor(Math.random() * lista.length)];
+    const finales = [...LETRAS].filter((_, i) => i % 3 === nivel);
+    return una(LETRAS) + una(LETRAS) + una(LETRAS) + una(finales);
+  }
+
+  // Módulos con piezas que se mueven: cada valor va de 0 a max-1
+  const FICHAS = {
+    perilla: [8], interruptores: [2, 2, 2], clavijas: [9, 9, 9],
+    palanca: [5], deslizadores: [5, 5], manivelas: [4, 4, 4]
+  };
+  const COLOR_PAD = ['#ff5d73', '#3fa7ff', '#3ddc97', '#ffc145', '#b388ff', '#f4f4ff'];
+  const PALABRAS_LETRAS = 'BVSZCKPTMNLR';
+  const VOCALES = 'AEIOU';
+
+  let memo = { codigo: null, plan: null };
+  function planDe(codigo) {
+    if (memo.codigo !== codigo) memo = { codigo, plan: generar(codigo) };
+    return memo.plan;
+  }
+
+  function generar(codigo) {
+    const nivel = nivelDe(codigo);
+    const rnd = azarDe('vuelo:' + codigo);
+    const n = max => Math.floor(rnd() * max);
+    const mezclar = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = n(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+    // Nueve botones parecidos entre sí: a más nivel, menos rasgos distintos y más confusión
+    const parecidos = (a, b, c) => {
+      const limites = nivel === 0 ? [a, b, c] : [2, 3, 2];
+      const A = mezclar([...Array(a).keys()]).slice(0, limites[0]);
+      const B = mezclar([...Array(b).keys()]).slice(0, limites[1]);
+      const C = mezclar([...Array(c).keys()]).slice(0, limites[2]);
+      const todas = [];
+      A.forEach(x => B.forEach(y => C.forEach(z => todas.push([x, y, z]))));
+      return mezclar(todas).slice(0, 9);
+    };
+
+    const valor = m => {
+      if (m === 'clavijas') return mezclar([0, 1, 2, 3, 4, 5, 6, 7, 8]).slice(0, 3);
+      return FICHAS[m].map(max => n(max));
+    };
+
+    const inicial = {};
+    Object.keys(FICHAS).forEach(m => { inicial[m] = valor(m); });
+
+    const pads = { pinguinos: parecidos(4, 4, 4), glifos: parecidos(4, 4, 4) };
+    const colores = Array.from({ length: 16 }, () => n(COLOR_PAD.length));
+    const partida = 5 + [0, 1, 4, 5][n(4)]; // casilla del centro donde está el pingüino
+
+    // Palabra inventada con letras que suenan parecido
+    const cons = mezclar([...PALABRAS_LETRAS]);
+    const voc = mezclar([...VOCALES]);
+    const palabra = cons[0] + voc[0] + cons[1] + voc[1] + (rnd() < 0.5 ? cons[2] : '');
+    const pareja = { B: 'V', V: 'B', S: 'Z', Z: 'S', C: 'K', K: 'C', P: 'T', T: 'P', M: 'N', N: 'M', L: 'R', R: 'L' };
+    const letras = [...new Set([...palabra])];
+    mezclar([...palabra].filter(l => pareja[l])).forEach(l => { if (letras.length < 9 && !letras.includes(pareja[l])) letras.push(pareja[l]); });
+    mezclar([...PALABRAS_LETRAS + VOCALES]).forEach(l => { if (letras.length < 9 && !letras.includes(l)) letras.push(l); });
+    const teclas = mezclar(letras);
+
+    const tipos = [
+      ['boton', 'boton', 'ficha', 'ficha', 'secuencia'],
+      ['boton', 'ficha', 'ficha', 'secuencia', ['boton', 'secuencia'][n(2)]],
+      ['boton', 'ficha', 'coordenadas', 'palabra', ['ficha', 'secuencia'][n(2)]]
+    ][nivel];
+
+    const actual = JSON.parse(JSON.stringify(inicial));
+    const fichas = mezclar(Object.keys(FICHAS));
+    const botones = mezclar(['pinguinos', 'glifos']);
+    const usados = {};
+    const cartas = mezclar(tipos).map(tipo => {
+      const c = { tipo, reloj: tipo === 'secuencia' || tipo === 'coordenadas' || tipo === 'palabra' || rnd() < 0.35 };
+      if (tipo === 'boton') {
+        c.m = botones[0]; botones.reverse();
+        do { c.i = n(9); } while (usados[c.m + c.i]);
+        usados[c.m + c.i] = true;
+      } else if (tipo === 'ficha') {
+        c.m = fichas.pop();
+        do { c.meta = valor(c.m); } while (String(c.meta) === String(actual[c.m]));
+        actual[c.m] = c.meta;
+      } else if (tipo === 'secuencia') {
+        c.m = 'colores';
+        c.flechas = []; c.casillas = [];
+        let p = partida;
+        while (c.casillas.length < NIVELES[nivel].pasos) {
+          const [f, dx, dy] = [['⬆️', 0, -1], ['⬇️', 0, 1], ['⬅️', -1, 0], ['➡️', 1, 0]][n(4)];
+          const x = p % 4 + dx, y = Math.floor(p / 4) + dy;
+          if (x < 0 || x > 3 || y < 0 || y > 3) continue;
+          p = y * 4 + x;
+          c.flechas.push(f); c.casillas.push(p);
+        }
+      } else if (tipo === 'coordenadas') {
+        c.m = 'colores';
+        c.casillas = mezclar([...Array(16).keys()]).slice(0, 4);
+      } else {
+        c.m = 'palabra';
+        c.palabra = palabra;
+      }
+      return c;
+    });
+
+    const modulos = Object.keys(FICHAS).concat('pinguinos', 'glifos', 'colores', nivel === 2 ? 'palabra' : []);
+    return { codigo, nivel, seg: NIVELES[nivel].seg, inicial, pads, colores, partida, teclas, cartas, orden: mezclar(modulos) };
+  }
+
+  // =====================================================================
+  //  MOTOR
+  // =====================================================================
+  const CONFIG_DEF = { nivel: 0, modo: 'coop', equipos: 2, personas: 2 };
+  function cargarConfig() {
+    const c = Object.assign({}, CONFIG_DEF, Store.get('pinguinos.config', {}));
+    if (!NIVELES[c.nivel]) c.nivel = 0;
+    if (!['coop', 'equipos'].includes(c.modo)) c.modo = 'coop';
+    c.equipos = Math.min(4, Math.max(2, c.equipos | 0));
+    c.personas = Math.min(6, Math.max(2, c.personas | 0));
+    return c;
+  }
+
+  function evento(s, tipo) { s.evento = { n: ((s.evento || {}).n || 0) + 1, tipo }; }
+  const deEquipo = (s, e) => s.jugadores.filter(j => j.conectado && (s.cfg.modo === 'coop' || j.eq === e));
+  const jug = (s, k) => s.jugadores.find(j => j.k === k);
+
+  function equiposDe(cfg) {
+    if (cfg.modo === 'coop') return [{ id: 'pinguinos:coop', nombre: 'La tripulación', color: '#3fa7ff', puntos: 0, vuelos: 0 }];
+    return Array.from({ length: cfg.equipos }, (_, i) => ({
+      id: 'pinguinos:' + i, nombre: 'Aerolínea ' + ['Roja', 'Azul', 'Amarilla', 'Verde'][i], color: App.COLORES[i], puntos: 0, vuelos: 0
+    }));
+  }
+
+  function nuevo() {
+    const cfg = cargarConfig();
+    return { cfg, fase: 'sala', equipos: equiposDe(cfg), ronda: 1, turno: 0, codigoVuelo: null, torre: null, vuelo: null, fin: null, resultado: null, evento: null };
+  }
+
+  function empezar(s) {
+    s.ronda = 1; s.turno = 0;
+    s.equipos.forEach(e => { e.puntos = 0; e.vuelos = 0; });
+    if (s.cfg.modo === 'coop') {
+      const n = s.jugadores.length ? deEquipo(s, 0).length : s.cfg.personas;
+      s.rondas = RONDAS_COOP[n] || n;
+    }
+    preparar(s);
+  }
+
+  /** Deja listo el próximo vuelo: elige a la torre y genera un código. */
+  function preparar(s) {
+    const e = s.equipos[s.turno];
+    const gente = deEquipo(s, s.turno);
+    s.torre = gente.length ? gente[e.vuelos % gente.length].k : null;
+    s.codigoVuelo = codigoVuelo(s.cfg.nivel);
+    s.vuelo = null; s.fin = null; s.resultado = null;
+    s.fase = 'previa';
+    evento(s, 'previa');
+  }
+
+  function despegar(s, ahora) {
+    const plan = planDe(s.codigoVuelo);
+    s.vuelo = { carta: 0, errores: 0, fichas: 0, est: JSON.parse(JSON.stringify(plan.inicial)), sec: [], txt: '', hielo: {}, desde: 0 };
+    s.fin = ahora + plan.seg * 1000;
+    s.fase = 'vuelo';
+    evento(s, 'despegue');
+  }
+
+  function terminar(s, motivo) {
+    const v = s.vuelo;
+    const e = s.equipos[s.turno];
+    const extra = motivo === 'completo' ? v.fichas : 0;
+    s.resultado = { motivo, cartas: v.carta, extra, puntos: v.carta + extra };
+    e.puntos += s.resultado.puntos;
+    e.vuelos++;
+    s.fin = null;
+    s.fase = 'resumen';
+    evento(s, motivo === 'completo' ? 'aterrizaje' : 'caida');
+  }
+
+  function siguiente(s) {
+    s.turno++;
+    if (s.turno >= s.equipos.length) {
+      s.turno = 0;
+      const fin = s.cfg.modo === 'coop' ? s.ronda >= s.rondas : s.equipos.some(e => e.puntos >= META);
+      if (fin) { s.fase = 'final'; evento(s, 'final'); return; }
+      s.ronda++;
+    }
+    preparar(s);
+  }
+
+  function cartaLista(s, ahora) {
+    const v = s.vuelo;
+    if (planDe(s.codigoVuelo).cartas[v.carta].reloj) v.fichas++;
+    v.carta++;
+    v.sec = []; v.txt = '';
+    v.desde = ahora + GRACIA;
+    if (v.carta >= CARTAS) terminar(s, 'completo'); else evento(s, 'bien');
+  }
+
+  function fallo(s, m, ahora) {
+    const v = s.vuelo;
+    v.errores++;
+    v.sec = []; v.txt = '';
+    v.desde = ahora + GRACIA;
+    if (v.errores >= 2) return terminar(s, 'errores');
+    v.hielo[m] = HIELO;
+    evento(s, 'mal');
+  }
+
+  function tocar(s, a, ahora) {
+    const v = s.vuelo;
+    const plan = planDe(s.codigoVuelo);
+    const carta = plan.cartas[v.carta];
+    const m = a.m, i = Number(a.i), val = Number(a.v);
+    if (m !== 'ok' && !plan.orden.includes(m)) return false;
+    if (v.hielo[m] > 0) { v.hielo[m]--; return true; }
+
+    if (FICHAS[m]) {
+      const e = v.est[m];
+      if (!(i in e) || !Number.isInteger(val) || val < 0 || val >= FICHAS[m][i]) return false;
+      if (m === 'clavijas') { const otra = e.indexOf(val); if (otra >= 0 && otra !== i) e[otra] = e[i]; }
+      e[i] = val;
+      return true;
+    }
+    if (ahora < v.desde) return false;
+    if (m === 'pinguinos' || m === 'glifos') {
+      if (!plan.pads[m][i]) return false;
+      if (carta.tipo === 'boton' && carta.m === m && carta.i === i) cartaLista(s, ahora); else fallo(s, m, ahora);
+      return true;
+    }
+    if (m === 'colores') {
+      if (!(i >= 0 && i < 16) || v.sec.length >= 8) return false;
+      v.sec.push(i);
+      return true;
+    }
+    if (m === 'palabra') {
+      if (!plan.teclas[i] || v.txt.length >= 8) return false;
+      v.txt += plan.teclas[i];
+      return true;
+    }
+    // Botón OK: confirma piezas, secuencias y palabras
+    const bien = carta.tipo === 'ficha' ? String(v.est[carta.m]) === String(carta.meta)
+      : carta.casillas ? String(v.sec) === String(carta.casillas)
+        : carta.palabra ? v.txt === carta.palabra : false;
+    if (bien) cartaLista(s, ahora);
+    else fallo(s, plan.orden[Math.floor(Math.random() * plan.orden.length)], ahora); // al azar: no delata el módulo correcto
+    return true;
+  }
+
+  function accion(s, j, a, ctx) {
+    const ahora = Date.now();
+    const enTurno = ctx.local || (j && (s.cfg.modo === 'coop' || j.eq === s.turno));
+    const mando = ctx.host || enTurno;
+    switch (a.a) {
+      case 'equipo':
+        if (s.fase !== 'sala' || s.cfg.modo === 'coop' || !j || !s.equipos[a.e]) return false;
+        j.eq = Number(a.e);
+        return true;
+      case 'torre': { // pasar la torre a la siguiente persona
+        if (s.fase !== 'previa' || !mando || ctx.local) return false;
+        const g = deEquipo(s, s.turno);
+        if (!g.length) return false;
+        s.torre = g[(g.findIndex(x => x.k === s.torre) + 1) % g.length].k;
+        return true;
+      }
+      case 'despegar':
+        if (s.fase !== 'previa' || !mando) return false;
+        if (!ctx.local && (deEquipo(s, s.turno).length < 2 || !(jug(s, s.torre) || {}).conectado)) return false;
+        despegar(s, ahora);
+        return true;
+      case 'saltar':
+        if (s.fase !== 'previa' || !ctx.host) return false;
+        s.equipos[s.turno].vuelos++;
+        siguiente(s);
+        return true;
+      case 'tocar':
+        if (s.fase !== 'vuelo' || !enTurno || (!ctx.local && j.k === s.torre)) return false;
+        return tocar(s, a, ahora);
+      case 'borrar':
+        if (s.fase !== 'vuelo' || !enTurno || (!ctx.local && j.k === s.torre)) return false;
+        s.vuelo.sec = []; s.vuelo.txt = '';
+        return true;
+      case 'siguiente':
+        if (s.fase !== 'resumen' || !mando) return false;
+        siguiente(s);
+        return true;
+    }
+    return false;
+  }
+
+  /** Reloj: si se acaba y quedan fichas de tiempo, se gasta una sola. */
+  function tick(s, ahora) {
+    if (s.fase !== 'vuelo' || ahora < s.fin) return false;
+    if (s.vuelo.fichas > 0) {
+      s.vuelo.fichas--;
+      s.fin = ahora + planDe(s.codigoVuelo).seg * 1000;
+      evento(s, 'ficha');
+    } else terminar(s, 'tiempo');
+    return true;
+  }
+
+  function vista(s, j, ctx) {
+    const enTurno = !!j && (s.cfg.modo === 'coop' || j.eq === s.turno);
+    const rol = ctx.local ? 'cabina' : !enTurno ? 'publico' : j.k === s.torre ? 'torre' : 'cabina';
+    const v = {
+      cfg: s.cfg, rol, equipos: s.equipos, turno: s.turno, ronda: s.ronda, rondas: s.rondas,
+      eq: j ? j.eq : null, eqs: s.jugadores.map(x => x.eq),
+      torre: s.torre, torreNombre: (jug(s, s.torre) || {}).nombre || '',
+      gente: deEquipo(s, s.turno).length, resultado: s.resultado
+    };
+    // El código permite ver las instrucciones: a la cabina de una sala no se le manda
+    if (ctx.local) v.codigoVuelo = s.codigoVuelo;
+    if (s.fase === 'vuelo') {
+      const plan = planDe(s.codigoVuelo);
+      v.vuelo = { carta: s.vuelo.carta, errores: s.vuelo.errores, fichas: s.vuelo.fichas };
+      v.restante = s.fin - Date.now();
+      v.seg = plan.seg;
+      if (rol !== 'torre') {
+        v.panel = {
+          orden: plan.orden, pads: plan.pads, colores: plan.colores, partida: plan.partida, teclas: plan.teclas, nivel: plan.nivel,
+          est: s.vuelo.est, sec: s.vuelo.sec, txt: s.vuelo.txt, hielo: s.vuelo.hielo
+        };
+      }
+      if (rol !== 'cabina') {
+        const c = plan.cartas[s.vuelo.carta];
+        v.carta = Object.assign({}, c, { dibujo: c.tipo === 'boton' ? plan.pads[c.m][c.i] : null });
+      }
+    }
+    return v;
+  }
+
+  // =====================================================================
+  //  DIBUJOS
+  // =====================================================================
+  /** Pingüino con tres rasgos: [gorro, ojos, cuello] */
+  function svgPinguino([gorro, ojos, cuello]) {
+    const G = [
+      '',
+      '<path d="M18 20 Q32 0 46 20Z" fill="#ff5d73"/><rect x="16" y="17" width="32" height="6" rx="3" fill="#fff"/><circle cx="32" cy="7" r="4" fill="#fff"/>',
+      '<rect x="14" y="17" width="36" height="5" rx="2" fill="#6a3fd1"/><rect x="21" y="2" width="22" height="16" fill="#6a3fd1"/>',
+      '<path d="M18 21 L17 6 L25 13 L32 3 L39 13 L47 6 L46 21Z" fill="#ffc145"/>'
+    ][gorro];
+    const O = [
+      '<circle cx="25" cy="30" r="3"/><circle cx="39" cy="30" r="3"/>',
+      '<circle cx="25" cy="30" r="3"/><path d="M35 31 h8" stroke="#16162e" stroke-width="3"/>',
+      '<path d="M21 29 q4 5 8 0 M35 29 q4 5 8 0" stroke="#16162e" stroke-width="2.6" fill="none"/>',
+      '<path d="M20 24 l9 4 M44 24 l-9 4" stroke="#16162e" stroke-width="2.6"/><circle cx="26" cy="32" r="2.6"/><circle cx="38" cy="32" r="2.6"/>'
+    ][ojos];
+    const C = [
+      '',
+      '<rect x="14" y="44" width="36" height="7" rx="3.5" fill="#3fa7ff"/><rect x="38" y="46" width="7" height="14" rx="2" fill="#3fa7ff"/>',
+      '<path d="M32 48 l-10 -6 v12Z M32 48 l10 -6 v12Z" fill="#ff5d73"/><circle cx="32" cy="48" r="2.6" fill="#a3162a"/>',
+      '<path d="M29 44 h6 l3 15 l-6 4 l-6 -4Z" fill="#2fa66f"/>'
+    ][cuello];
+    return `<svg viewBox="0 0 64 66" aria-hidden="true"><path d="M8 66 V34 Q8 12 32 12 T56 34 V66Z" fill="#30305e"/>
+      <path d="M15 66 V36 Q15 22 25 22 Q32 22 32 27 Q32 22 39 22 Q49 22 49 36 V66Z" fill="#fff"/>
+      <g fill="#16162e">${O}</g><path d="M27 35 h10 l-5 7Z" fill="#ff8a3d"/>${C}${G}</svg>`;
+  }
+
+  /** Símbolo raro: [forma, interior, antena] */
+  function svgGlifo([forma, dentro, antena]) {
+    const F = ['<circle cx="32" cy="38" r="18"/>', '<path d="M32 18 L52 56 H12Z"/>', '<rect x="15" y="21" width="34" height="34"/>', '<path d="M32 17 L52 38 L32 59 L12 38Z"/>'][forma];
+    const D = ['<circle cx="32" cy="42" r="4" fill="currentColor"/>', '<path d="M25 42 h14"/>', '<path d="M32 34 v14"/>', '<path d="M27 37 l10 10 M37 37 l-10 10"/>'][dentro];
+    const A = ['', '<path d="M32 18 V5"/>', '<path d="M29 19 L22 6 M35 19 L42 6"/>', '<path d="M32 18 V9 q0 -5 8 -4"/>'][antena];
+    return `<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${F}${D}${A}</svg>`;
+  }
+
+  const ICONOS_PERILLA = ['🐟', '❄️', '⭐', '🌙', '🦀', '🔥', '🌵', '⚓'];
+  const COLOR_PIEZA = ['#ff5d73', '#3fa7ff', '#f4f4ff'];
+
+  /**
+   * Dibuja un módulo. Con `toca` los controles funcionan; sin él es la lámina que ve la torre.
+   * p: { est, pads, colores, partida, teclas, nivel, sec, txt }
+   */
+  function htmlModulo(m, p, toca, clavija) {
+    const b = (cls, i, v, cont, estilo, nombre) => {
+      const t = toca ? 'button' : 'span';
+      const at = toca ? ` type="button" data-acc="tocar" data-m="${m}" data-i="${i}" data-v="${v}" aria-label="${nombre || m}"` : '';
+      return `<${t}${at} class="pg-b ${cls}" style="${estilo || ''}">${cont}</${t}>`;
+    };
+    const e = p.est && p.est[m];
+    switch (m) {
+      case 'perilla':
+        return `<div class="pg-perilla">${ICONOS_PERILLA.map((ic, k) => {
+          const g = k * Math.PI / 4;
+          return b('pg-dial' + (e[0] === k ? ' on' : ''), 0, k, ic, `left:${50 + 39 * Math.sin(g)}%;top:${50 - 39 * Math.cos(g)}%`, 'Perilla ' + ic);
+        }).join('')}<i class="pg-aguja" style="transform:rotate(${e[0] * 45}deg)"></i></div>`;
+      case 'interruptores':
+        return `<div class="pg-fila">${['🥚', '🧊', '🎣'].map((ic, k) => `<div class="pg-col">${
+          b('pg-switch' + (e[k] ? ' on' : ''), k, e[k] ? 0 : 1, '<i></i>', '', 'Interruptor ' + ic)}<span>${ic}</span></div>`).join('')}</div>`;
+      case 'clavijas': {
+        const sel = clavija || 0;
+        return `<div class="pg-clavijas">${toca ? `<div class="pg-fila pg-elige">${COLOR_PIEZA.map((c, k) =>
+          `<button type="button" data-acc="clavija" data-i="${k}" class="pg-punta ${sel === k ? 'on' : ''}" style="background:${c}" aria-label="Elegir clavija ${['roja', 'azul', 'blanca'][k]}"></button>`).join('')}</div>` : ''}
+          <div class="pg-hoyos">${Array.from({ length: 9 }, (_, h) => {
+            const k = e.indexOf(h);
+            return b('pg-hoyo', sel, h, k >= 0 ? `<i style="background:${COLOR_PIEZA[k]}"></i>` : '', '', 'Hoyo');
+          }).join('')}</div></div>`;
+      }
+      case 'palanca':
+        return `<div class="pg-palanca">${[4, 3, 2, 1, 0].map(k =>
+          b('pg-nivel' + (e[0] === k ? ' on' : ''), 0, k, e[0] === k ? '<i></i>' : '', '', 'Palanca')).join('')}</div>`;
+      case 'deslizadores':
+        return `<div class="pg-desliza">${[1, 0].map(k => `<div class="pg-riel">${[0, 1, 2, 3, 4].map(x =>
+          b('pg-paso', k, x, e[k] === x ? `<i style="background:${COLOR_PIEZA[k]}"></i>` : '', '', 'Deslizador ' + ['rojo', 'azul'][k])).join('')}</div>`).join('')}</div>`;
+      case 'manivelas':
+        return `<div class="pg-fila">${COLOR_PIEZA.map((c, k) =>
+          b('pg-manivela', k, (e[k] + 1) % 4, `<i style="background:${c};transform:rotate(${e[k] * 90}deg)"></i>`, '', 'Manivela ' + ['roja', 'azul', 'blanca'][k])).join('')}</div>`;
+      case 'pinguinos':
+        return `<div class="pg-pad">${p.pads.pinguinos.map((d, i) => b('pg-tecla', i, 0, svgPinguino(d), '', 'Pingüino')).join('')}</div>`;
+      case 'glifos':
+        return `<div class="pg-pad">${p.pads.glifos.map((d, i) => b('pg-tecla pg-glifo', i, 0, svgGlifo(d), '', 'Símbolo')).join('')}</div>`;
+      case 'colores': {
+        const coord = p.nivel === 2;
+        return `<div class="pg-colores ${coord ? 'coord' : ''}">${coord ? '<b></b><b>A</b><b>B</b><b>C</b><b>D</b>' : ''}${p.colores.map((c, i) =>
+          (coord && i % 4 === 0 ? `<b>${i / 4 + 1}</b>` : '') + b('pg-luz', i, 0, i === p.partida ? '🐧' : '', `background:${COLOR_PAD[c]}`, 'Luz')).join('')}</div>
+          <div class="pg-buffer">${p.sec.length ? p.sec.map(i => `<i style="background:${COLOR_PAD[p.colores[i]]}"></i>`).join('') : '<small>secuencia</small>'}
+            <button type="button" data-acc="borrar" aria-label="Borrar secuencia">⌫</button></div>`;
+      }
+      case 'palabra':
+        return `<div class="pg-pad">${p.teclas.map((l, i) => b('pg-letra', i, 0, l, '', l)).join('')}</div>
+          <div class="pg-buffer"><strong>${esc(p.txt) || '<small>palabra</small>'}</strong><button type="button" data-acc="borrar" aria-label="Borrar palabra">⌫</button></div>`;
+    }
+    return '';
+  }
+
+  /** La instrucción que ve la torre. */
+  function htmlCarta(c, num) {
+    let cuerpo, ayuda;
+    if (c.tipo === 'boton') {
+      cuerpo = `<div class="pg-boton-carta ${c.m === 'glifos' ? 'pg-glifo' : ''}">${c.m === 'glifos' ? svgGlifo(c.dibujo) : svgPinguino(c.dibujo)}</div>`;
+      ayuda = '👆 Que <b>aprieten este botón</b>. Ojo: hay varios parecidos.';
+    } else if (c.tipo === 'ficha') {
+      cuerpo = `<div class="pg-lamina">${htmlModulo(c.m, { est: { [c.m]: c.meta } }, false)}</div>`;
+      ayuda = '🎛️ Que dejen las piezas <b>exactamente así</b> y aprieten <b>OK</b>.';
+    } else if (c.tipo === 'secuencia') {
+      cuerpo = `<div class="pg-flechas">${c.flechas.map(f => `<span>${f}</span>`).join('')}</div>`;
+      ayuda = '🚦 En el tablero de luces, <b>desde el 🐧</b> (sin apretarlo): que avancen una luz por flecha, apretando cada una, y al final <b>OK</b>.';
+    } else if (c.tipo === 'coordenadas') {
+      cuerpo = `<div class="pg-flechas pg-coord">${c.casillas.map(i => `<span>${'ABCD'[i % 4]}${Math.floor(i / 4) + 1}</span>`).join('')}</div>`;
+      ayuda = '📍 En el tablero de luces: que aprieten estas coordenadas <b>en orden</b> y después <b>OK</b>.';
+    } else {
+      cuerpo = `<div class="pg-palabra">${esc(c.palabra)}</div>`;
+      ayuda = '🔤 Lee la palabra <b>sin deletrearla</b>. Que la escriban y aprieten <b>OK</b>.';
+    }
+    return `<div class="pg-carta">
+      <div class="pg-carta-top"><b>Instrucción ${num + 1} de ${CARTAS}</b>${c.reloj ? '<span title="Al completarla ganan una ficha de tiempo">⏳ +1</span>' : ''}</div>
+      ${cuerpo}<p>${ayuda}</p></div>`;
+  }
+
+  // =====================================================================
+  //  PANTALLAS
+  // =====================================================================
+  const htmlMarcador = v => `<div class="mini-marcador">${v.equipos.map((e, i) => `
+    <div class="mm-item ${i === v.turno && v.fase !== 'final' ? 'actual' : ''}" style="--c:${e.color}"><span>${esc(e.nombre)}</span><b>${e.puntos}</b></div>`).join('')}</div>`;
+  const htmlRonda = v => `<div class="ronda-tag">${v.cfg.modo === 'coop' ? `Vuelo ${v.ronda} de ${v.rondas}` : `Ronda ${v.ronda} · a ${META} puntos`} · ${NIVELES[v.cfg.nivel].nombre}</div>`;
+
+  function htmlPrevia(v) {
+    const e = v.equipos[v.turno];
+    let cuerpo;
+    if (v.local) {
+      const link = linkA('juego/' + ID + '/torre/' + v.codigoVuelo);
+      cuerpo = `
+        <section class="card sala-codigo">
+          <small>Código para la torre de control</small>
+          <div class="codigo-grande">${v.codigoVuelo}</div>
+          ${location.protocol === 'file:' ? '' : `<div class="qr pg-qr">${qrSvg(link)}</div>`}
+          <p class="ayuda">🗼 Quien sea la torre abre <b>este juego en su celular → Soy la torre</b> y escribe el código.
+            Los demás se quedan mirando este panel.</p>
+        </section>
+        <button type="button" class="btn btn-primario btn-gigante" data-acc="despegar">🛫 ¡Despegar!</button>`;
+    } else {
+      const corto = v.gente < 2;
+      cuerpo = `
+        <div class="rol-caja ${v.rol === 'torre' ? 'rol-describe' : ''}">${v.rol === 'torre'
+          ? '🗼 <b>¡Eres la torre de control!</b><br>Vas a ver las instrucciones. Descríbelas con palabras, sin mostrar tu pantalla.'
+          : v.rol === 'cabina'
+            ? `🐧 <b>Estás en la cabina.</b><br>Vas a ver el panel. Escucha a <b>${esc(v.torreNombre)}</b> y mueve los controles.`
+            : `👀 <b>Vuela ${esc(e.nombre)}.</b><br>Tú ves las instrucciones y el panel: vigila que no hagan trampa y no soples.`}</div>
+        ${corto ? '<p class="aviso">Este equipo necesita al menos 2 personas conectadas.</p>' : ''}
+        ${v.rol !== 'publico' ? `<button type="button" class="btn btn-primario btn-gigante" data-acc="despegar" ${corto ? 'disabled' : ''}>🛫 ¡Despegar!</button>` : ''}
+        ${v.rol !== 'publico' || v.esHost ? '<button type="button" class="btn btn-sec btn-chico centrar" data-acc="torre">🔁 Que otra persona sea la torre</button>' : ''}
+        ${v.esHost ? '<button type="button" class="btn btn-sec btn-chico centrar" data-acc="saltar">⏭️ Saltar este vuelo</button>' : ''}`;
+    }
+    return `<div data-z="previa" class="sj-zona">${htmlRonda(v)}
+      <div class="turno-de" style="--c:${e.color}"><small>Al avión</small><strong>${esc(e.nombre)}</strong></div>
+      ${cuerpo}${v.cfg.modo === 'coop' ? `<p class="ayuda centrado">Puntos: <b>${e.puntos}</b></p>` : htmlMarcador(v)}</div>`;
+  }
+
+  function htmlVuelo(v, ses) {
+    const e = v.equipos[v.turno];
+    const x = v.vuelo;
+    const p = v.panel;
+    const toca = v.rol === 'cabina';
+    return `<div class="pg-vuelo" style="--c:${e.color}">
+      <div class="pg-top">
+        <div class="pg-top-fila">
+          <button type="button" class="btn-icono" data-ir="#/" aria-label="Salir">✕</button>
+          <div class="reloj" data-reloj>–</div>
+          <div data-z="estado" class="pg-estado">
+            <span title="Instrucción">📋 ${x.carta + 1}/${CARTAS}</span>
+            <span title="Fichas de tiempo">⏳ ${x.fichas}</span>
+            <span title="Errores">${x.errores ? '❌' : '✅'} ${x.errores}/2</span>
+          </div>
+        </div>
+        <div class="barra-tiempo"><div data-barra></div></div>
+      </div>
+      ${v.carta ? `<div data-z="carta">${htmlCarta(v.carta, x.carta)}</div>` : ''}
+      ${v.rol === 'torre' ? '<p class="ayuda centrado">🤫 No muestres la pantalla ni digas en qué parte del panel está el módulo.</p>' : ''}
+      ${p ? `<div class="pg-panel ${toca ? '' : 'mirar'}">${p.orden.map(m => `
+        <div class="pg-mod pg-mod-${m}" data-z="m-${m}">${htmlModulo(m, p, toca, ses.ui.clavija)}
+          ${p.hielo[m] > 0 ? `<button type="button" class="pg-hielo" data-acc="tocar" data-m="${m}" data-i="0" data-v="0" ${toca ? '' : 'disabled'}>🧊<b>¡Rompe el hielo!</b><small>${p.hielo[m]} toques</small></button>` : ''}
+        </div>`).join('')}</div>` : ''}
+      ${toca ? '<button type="button" class="pg-ok" data-acc="tocar" data-m="ok" data-i="0" data-v="0">OK ✔</button>' : ''}
+    </div>`;
+  }
+
+  const MOTIVO = {
+    completo: ['🛬', '¡Aterrizaje perfecto!', 'Completaron las 5 instrucciones.'],
+    tiempo: ['⏰', '¡Se acabó el tiempo!', 'El avión tuvo que aterrizar donde pudo.'],
+    errores: ['💥', '¡Segundo error!', 'La torre perdió la señal.']
+  };
+  function htmlResumen(v) {
+    const e = v.equipos[v.turno];
+    const r = v.resultado;
+    const [ic, tit, txt] = MOTIVO[r.motivo];
+    const puede = v.local || v.esHost || v.rol !== 'publico';
+    return `<div data-z="resumen" class="sj-zona">${htmlRonda(v)}
+      <div class="turno-de" style="--c:${e.color}"><div class="overlay-emoji">${ic}</div><strong>${tit}</strong><p>${txt}</p></div>
+      <div class="resumen-cabeza" style="--c:${e.color}"><span>${esc(e.nombre)}<br><small>${r.cartas} instrucciones${r.extra ? ` + ${r.extra} ⏳ de sobra` : ''}</small></span><b>+${r.puntos}</b></div>
+      ${htmlMarcador(v)}
+      ${puede ? '<button type="button" class="btn btn-primario btn-grande" data-acc="siguiente">Siguiente ▶</button>' : '<p class="ayuda centrado">⏳ Esperando el próximo vuelo…</p>'}</div>`;
+  }
+
+  function htmlFinal(v) {
+    const botones = `${v.esHost ? '<button type="button" class="btn btn-primario btn-grande" data-acc="otraPartida">🔁 Otra partida</button>' : ''}
+      <button type="button" class="btn btn-sec" data-ir="#/">🏠 Menú</button>`;
+    if (v.cfg.modo === 'coop') {
+      const pts = v.equipos[0].puntos;
+      const [, ic, tit, txt] = RANGOS.find(r => pts / v.rondas >= r[0]);
+      return `<div class="final"><div class="final-emoji">${ic}</div><h2>${tit}</h2><p class="ayuda">${txt}</p>
+        <div class="resumen-cabeza" style="--c:${v.equipos[0].color}"><span>${v.rondas} vuelos</span><b>${pts} pts</b></div>${botones}</div>`;
+    }
+    const rk = v.equipos.slice().sort((a, b) => b.puntos - a.puntos);
+    const gan = rk.filter(e => e.puntos === rk[0].puntos);
+    return `<div class="final"><div class="final-emoji">🏆</div><h2>${gan.length > 1 ? 'Empate' : '¡Gana ' + esc(gan[0].nombre) + '!'}</h2>
+      <ul class="ranking">${rk.map((e, i) => `<li style="--c:${e.color}"><span class="rk-pos">${['🥇', '🥈', '🥉'][i] || i + 1}</span><span class="rk-nombre">${esc(e.nombre)}</span><b class="rk-pts">${e.puntos}</b></li>`).join('')}</ul>${botones}</div>`;
+  }
+
+  const sala = App.crearSalaJuego({
+    id: ID, nombre: NOMBRE, icono: '🐧', min: 2,
+    nuevo, empezar, accion, vista, tick,
+    jugadorNuevo(s) {
+      const n = s.equipos.map((_, i) => s.jugadores.filter(j => j.eq === i).length);
+      return { eq: n.indexOf(Math.min(...n)) };
+    },
+    reiniciar(s) { if (s.jugadores.length) { s.cfg = cargarConfig(); s.equipos = equiposDe(s.cfg); s.jugadores.forEach((j, i) => { j.eq = i % s.equipos.length; }); } },
+    faltaPara(v) {
+      if (v.cfg.modo === 'coop') return null;
+      const mal = v.equipos.find((e, i) => v.jugadores.filter((j, n) => j.conectado && v.eqs[n] === i).length < 2);
+      return mal ? `${mal.nombre} necesita al menos 2 personas conectadas.` : null;
+    },
+    htmlSala(v) {
+      const res = `<p class="ayuda">⚙️ Nivel <b>${NIVELES[v.cfg.nivel].nombre}</b> · ${v.cfg.modo === 'coop' ? 'todos juntos 🤝' : 'equipos ⚔️'}</p>`;
+      if (v.cfg.modo === 'coop') return res;
+      return res + `<div class="pg-equipos">${v.equipos.map((e, i) => `
+        <button type="button" class="pg-equipo ${v.eq === i ? 'on' : ''}" data-acc="equipo" data-e="${i}" style="--c:${e.color}">
+          <b>${esc(e.nombre)}</b><small>${v.jugadores.filter((_, n) => v.eqs[n] === i).map(j => esc(j.nombre)).join(', ') || 'vacía'}</small></button>`).join('')}</div>
+        <p class="ayuda centrado">Toca una aerolínea para cambiarte.</p>`;
+    },
+    completa: v => v.fase === 'vuelo',
+    firma: v => [v.rol, v.ronda, v.turno].join(),
+    html: (v, ses) => ({ previa: htmlPrevia, vuelo: htmlVuelo, resumen: htmlResumen, final: htmlFinal })[v.fase](v, ses),
+    reloj(raiz, v, ses) {
+      const r = raiz.querySelector('[data-reloj]');
+      if (!r || v.fin == null) return;
+      const ms = Math.max(0, v.fin - Date.now());
+      const seg = Math.ceil(ms / 1000);
+      raiz.querySelector('[data-barra]').style.width = Math.min(100, ms / (v.seg * 10)) + '%';
+      if (r.textContent === String(seg)) return;
+      r.textContent = seg;
+      r.classList.toggle('pg-apurado', seg <= 10);
+      if (seg <= 5 && seg > 0 && ses.v.fase === 'vuelo') App.sonido.tick();
+    },
+    alEvento(tipo, v, app) {
+      if (tipo === 'bien' || tipo === 'despegue') app.sonido.ok();
+      if (tipo === 'mal') { app.sonido.error(); vibrar([120, 60, 120]); }
+      if (tipo === 'ficha') app.sonido.pase();
+      if (tipo === 'caida') { app.sonido.fin(); vibrar(300); }
+      if (tipo === 'aterrizaje' || tipo === 'final') app.sonido.victoria();
+    },
+    clic(acc, d, v, ses) {
+      if (acc !== 'clavija') return false;
+      ses.ui.clavija = Number(d.i);
+      sala.pintar();
+      return true;
+    },
+    registrar(s, app) {
+      const max = Math.max(...s.equipos.map(e => e.puntos));
+      app.registrarPartida(ID, NOMBRE, s.equipos.map(e => ({ id: e.id, nombre: e.nombre, color: e.color, puntos: e.puntos })),
+        s.equipos.filter(e => e.puntos === max).map(e => e.id));
+    }
+  });
+
+  // ---------- Torre de control sin sala (con código) ----------
+  function pantallaTorre(app, codigo) {
+    codigo = String(codigo || '').toUpperCase();
+    if (!codigoValido(codigo)) {
+      app.render(`<section class="card entrar-sala"><h2>🗼 Torre de control</h2>
+        <form id="f" class="form-sala"><label>Código que aparece en el panel
+          <input class="input input-codigo" id="c" maxlength="4" autocomplete="off" autocapitalize="characters" value="${esc(codigo)}"></label>
+          ${codigo ? '<p class="aviso">Ese código no es válido. Revísalo.</p>' : ''}
+          <button class="btn btn-primario btn-grande">Entrar ▶</button></form></section>`, raiz => {
+        const i = raiz.querySelector('#c');
+        i.focus();
+        raiz.querySelector('#f').addEventListener('submit', e => { e.preventDefault(); if (i.value.trim()) app.ir('#/juego/' + ID + '/torre/' + i.value.trim().toUpperCase()); });
+      });
+      return;
+    }
+    const plan = planDe(codigo);
+    let n = -1;
+    const pintar = () => {
+      const c = plan.cartas[n];
+      app.render(`<div class="sj sj-pinguinos pg-torre"><div class="ronda-tag">🗼 Vuelo ${codigo} · ${NIVELES[plan.nivel].nombre}</div>
+        ${n < 0 ? `<div class="rol-caja rol-describe"><b>Eres la torre de control.</b><br>Toca el botón justo cuando el panel despegue. No muestres tu pantalla.</div>
+            <button type="button" class="btn btn-primario btn-gigante" data-n="1">👀 Ver instrucción 1</button>`
+          : c ? `${htmlCarta(Object.assign({}, c, { dibujo: c.tipo === 'boton' ? plan.pads[c.m][c.i] : null }), n)}
+            <button type="button" class="btn btn-primario btn-gigante" data-n="1">✅ Lista, la siguiente</button>
+            <p class="ayuda centrado">Pasa a la siguiente solo cuando el panel la marque como correcta.</p>
+            ${n > 0 ? '<button type="button" class="btn btn-sec btn-chico centrar" data-n="-1">↩️ Volver a la anterior</button>' : ''}`
+            : '<div class="turno-de" style="--c:#3fa7ff"><div class="overlay-emoji">🛬</div><strong>¡Eran todas!</strong></div>'}
+        ${n < 0 || !c ? `<button type="button" class="btn btn-sec btn-chico centrar" data-ir="#/juego/${ID}/torre">🔢 Escribir otro código</button>` : ''}</div>`, raiz => {
+        raiz.querySelectorAll('[data-n]').forEach(b => b.addEventListener('click', () => { n += Number(b.dataset.n); pintar(); }));
+      });
+    };
+    pintar();
+  }
+
+  // ---------- Ajustes ----------
+  function pantallaConfig(app) {
+    const cfg = cargarConfig();
+    const pend = sala.guardadaLocal();
+    app.render(`<div class="sj sj-pinguinos">
+      ${pend ? '<div class="aviso">Tienes una partida a medias.<button type="button" class="btn btn-chico btn-sec" id="seguir">Continuar</button></div>' : ''}
+      <section class="card reglas"><h2>🐧 ${NOMBRE}</h2>
+        <p>La <b>torre</b> ve las instrucciones, la <b>cabina</b> ve el panel. ¡A hablar claro antes de que se acabe el tiempo!</p>
+        <button type="button" class="link" id="reglas">📖 Ver reglas</button></section>
+      <h3 class="subtitulo">Nivel</h3>
+      ${segmentos('nivel', NIVELES.map((n, i) => [i, `${n.nombre}<br><small>${n.seg} s</small>`]), cfg.nivel)}
+      <h3 class="subtitulo">Modo</h3>
+      ${segmentos('modo', [['coop', '🤝 Todos juntos'], ['equipos', '⚔️ Equipos']], cfg.modo)}
+      <h3 class="subtitulo">¿Cómo juegan?</h3>
+      <section class="card sj-zona"><b>📡 Cada uno con su celular</b>
+        <p class="ayuda">El celular le muestra a cada uno lo que le toca. Necesita internet.</p>
+        <div class="oculto" id="numEquipos"><small class="ayuda">Aerolíneas</small>${segmentos('equipos', [[2, 2], [3, 3], [4, 4]], cfg.equipos)}</div>
+        <button type="button" class="btn btn-primario" id="online">Crear sala ▶</button></section>
+      <section class="card sj-zona"><b>💻 Panel en este aparato</b>
+        <p class="ayuda">El panel queda aquí (ideal PC o tablet) y la torre usa su celular con un código. Funciona sin internet.</p>
+        <div class="oculto" id="numPersonas"><small class="ayuda">¿Cuántas personas son?</small>${segmentos('personas', [2, 3, 4, 5, 6].map(n => [n, n]), cfg.personas)}</div>
+        <p class="ayuda oculto" id="equiposApp">Juegan: ${app.equipos.map(e => esc(e.nombre)).join(', ')}. <button type="button" class="link" data-ir="#/equipos">Editar</button></p>
+        <button type="button" class="btn btn-primario" id="local">Usar este como panel ▶</button>
+        <button type="button" class="btn btn-sec" data-ir="#/juego/${ID}/torre">🗼 Soy la torre (tengo un código)</button></section></div>`, raiz => {
+      const $ = q => raiz.querySelector(q);
+      const ver = () => {
+        const coop = cfg.modo === 'coop';
+        $('#numEquipos').classList.toggle('oculto', coop);
+        $('#equiposApp').classList.toggle('oculto', coop);
+        $('#numPersonas').classList.toggle('oculto', !coop);
+      };
+      ver();
+      raiz.querySelectorAll('.seg').forEach(g => g.addEventListener('click', e => {
+        const b = e.target.closest('button');
+        if (!b) return;
+        cfg[g.dataset.grupo] = g.dataset.grupo === 'modo' ? b.dataset.v : Number(b.dataset.v);
+        g.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+        Store.set('pinguinos.config', cfg);
+        ver();
+      }));
+      $('#reglas').addEventListener('click', () => app.mostrarReglas(ID));
+      if (pend) $('#seguir').addEventListener('click', () => { app.sonido.desbloquear(); sala.local(app, pend); });
+      $('#online').addEventListener('click', () => { app.sonido.desbloquear(); sala.salaNueva(); app.ir('#/juego/' + ID + '/sala'); });
+      $('#local').addEventListener('click', () => {
+        if (pend && !confirm('Se perderá la partida a medias. ¿Empezar una nueva?')) return;
+        app.sonido.desbloquear();
+        const s = nuevo();
+        s.jugadores = [];
+        if (cfg.modo === 'equipos') s.equipos = app.equipos.map(e => ({ id: e.id, nombre: e.nombre, color: e.color, puntos: 0, vuelos: 0 }));
+        empezar(s);
+        sala.local(app, s);
+      });
+    });
+  }
+
+  const REGLAS = `
+    <h3>🎯 Objetivo</h3>
+    <p>Aterrizar el avión siguiendo <b>5 instrucciones</b> por vuelo antes de que se acabe el tiempo.</p>
+    <h3>🧑‍✈️ Roles</h3>
+    <ul>
+      <li><b>🗼 Torre de control</b> (una persona, va rotando): ve la instrucción y la explica con palabras.</li>
+      <li><b>🐧 Cabina</b> (el resto): ve el panel, no la instrucción. Puede preguntar todo lo que quiera.</li>
+    </ul>
+    <h3>📋 Instrucciones</h3>
+    <ul>
+      <li><b>Botón:</b> hay que apretar el pingüino o símbolo correcto entre varios parecidos. No lleva OK.</li>
+      <li><b>Piezas:</b> dejar la perilla, palanca, clavijas, etc. en la posición mostrada y apretar <b>OK</b>.</li>
+      <li><b>Secuencia:</b> partiendo desde la luz con el 🐧, seguir las flechas apretando cada luz por la que pasas. Después <b>OK</b>.</li>
+      <li><b>Coordenadas y palabra</b> (solo Capitán): apretar A1, C3… en orden, o escribir la palabra que lee la torre sin deletrearla. Después <b>OK</b>.</li>
+    </ul>
+    <h3>🚫 La torre no puede</h3>
+    <p>Mostrar su pantalla, apuntar, ni decir en qué parte del panel está el módulo ("arriba a la derecha").</p>
+    <h3>⏳ Tiempo</h3>
+    <p>45, 35 o 30 segundos según el nivel. Las instrucciones con ⏳ dan una <b>ficha de tiempo</b>: si el reloj llega a cero,
+      se gasta sola y el reloj parte de nuevo.</p>
+    <h3>🧊 Errores</h3>
+    <p>Al primer error se congela un módulo: hay que tocarlo ${HIELO} veces para romper el hielo. Al <b>segundo error</b> se acaba el vuelo.</p>
+    <h3>🏆 Puntos</h3>
+    <ul>
+      <li>1 punto por instrucción completada. Si completan las 5, además 1 punto por cada ⏳ que sobró.</li>
+      <li><b>Equipos:</b> se juega hasta que alguien llegue a ${META}; se termina la ronda y gana quien tenga más.</li>
+      <li><b>Todos juntos:</b> un número fijo de vuelos según cuántos son, y al final reciben su rango.</li>
+    </ul>`;
+
+  App.registrarJuego({
+    id: ID, nombre: NOMBRE, icono: '🐧', color: '#3fa7ff',
+    descripcion: 'La torre da instrucciones, la cabina mueve los controles del avión. ¡Contra el reloj!',
+    jugadores: '2 a 8 · equipos o coop',
+    reglas: REGLAS,
+    abrir(app) {
+      const [, , , sub, extra] = location.hash.split('/');
+      if (sub === 'sala') { app.setTitulo(NOMBRE + ' · Sala'); return sala.anfitrion(app); }
+      if (sub === 'torre') { app.setTitulo(NOMBRE + ' · Torre'); return pantallaTorre(app, extra); }
+      pantallaConfig(app);
+    }
+  });
+  App.salasJuegos[ID].motor = { generar, codigoVuelo, nuevo, empezar, accion, tick, vista, planDe };
+})();

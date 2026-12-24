@@ -14,8 +14,18 @@ App web para jugar en equipo desde el PC o el celular. Sin instalaciones ni depe
   celular (pasándolo) o cada uno con el suyo (recomendado).
 - **🕵️ Pista Clave**: dos equipos y 25 palabras. El jefe de pistas de cada equipo da una sola
   palabra + un número para que su equipo encuentre sus palabras; hay neutras y una bomba 💣.
+  7 categorías (Clásicas, Naturaleza y animales, Comida, Lugares y países, Personajes y oficios,
+  Chilensis y Anime/series/juegos) y opción de **pista en voz alta** (el jefe no la escribe).
+  Modo **🤝 cooperativo** desde 2 personas: un jefe y el resto adivina, con turnos limitados
+  (10, 8 o 6) y las palabras del otro color como trampas que quitan un turno extra.
   Se juega cada uno con su celular (salas) o con un tablero compartido: los jefes ven la clave en
   su celular escribiendo el código de 4 letras del tablero (funciona sin internet).
+- **🐧 Pingüinos al Aire**: la torre de control ve las instrucciones y la cabina ve el panel del avión;
+  hay que explicarlas con palabras contra el reloj. 3 niveles, por equipos o todos juntos (2 a 8 personas).
+  Se juega en sala o con el panel en un aparato y la torre en otro con un código (funciona sin internet).
+  Reglas inspiradas en *Penguin Airlines*.
+- **🏛️ Pitutolandia**: senadores que proponen proyectos absurdos, reparten pegas, coimean, chantajean y votan
+  en secreto. 3 a 5 jugadores, cada uno con su celular. Reglas inspiradas en *Corruptia*.
 
 ## Cómo jugar
 - **En el PC:** abre `index.html` con doble clic.
@@ -52,11 +62,15 @@ js/juegos/tabu.js        Juego "No lo Digas"
 js/juegos/tabu-online.js "No lo Digas" con varios celulares (salas) + "Unirse a una sala"
 js/juegos/talla.js       Juego "Echa la Talla" (un celular y salas)
 js/juegos/pista-clave.js Juego "Pista Clave" (tablero compartido y salas)
+js/sala.js               Base común de salas para juegos nuevos (la usan los dos siguientes)
+js/juegos/pinguinos.js   Juego "Pingüinos al Aire"
+js/juegos/pituto.js      Juego "Pitutolandia"
 js/red.js                Conexión entre celulares (anfitrión / invitado)
 js/vendor/               PeerJS y generador de QR
 js/datos/tabu-palabras.js Banco de palabras (fácil de editar)
 js/datos/talla-cartas.js  Cartas de Echa la Talla (fácil de editar)
-js/datos/pista-palabras.js Palabras de Pista Clave (separadas por coma)
+js/datos/pista-palabras.js Palabras de Pista Clave por categoría (no cambiar el orden de las categorías)
+js/datos/pituto-proyectos.js Proyectos y partidos de Pitutolandia (18 proyectos por departamento, ni más ni menos)
 sw.js, manifest.json     Modo app / offline
 ```
 
@@ -73,3 +87,4 @@ espacio (máximo 2). En `respuestas` cada línea es una carta blanca, en minúsc
 2. Agrégalo con un `<script>` en `index.html` (y en la lista de `sw.js`).
 3. Usa `app.render(html, alMontar)` para dibujar pantallas, `app.equipos` para los equipos
    y `app.registrarPartida(...)` al terminar para sumar al marcador general.
+4. Si se juega con varios celulares, usa `App.crearSalaJuego({...})` (explicado al inicio de `js/sala.js`).

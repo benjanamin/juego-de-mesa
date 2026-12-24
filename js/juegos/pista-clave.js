@@ -20,6 +20,9 @@
   const LETRAS = 'BCDFGHJKLMNPQRSTVWXZ';
   const INF = 99;                       // pista "∞": adivinanzas sin límite
   const MIN_POR_EQUIPO = 2;
+  const MIN_COOP = 2;                   // cooperativo: un jefe y al menos uno que adivine
+  // Cooperativo: turnos disponibles para encontrar las 9 palabras (una palabra del otro color cuesta un turno extra)
+  const TURNOS_COOP = [{ n: 10, nombre: '😌 Fácil' }, { n: 8, nombre: '🙂 Normal' }, { n: 6, nombre: '😈 Difícil' }];
   const LADOS = {
     a: { nombre: 'Rojo', color: '#ff5d73', emoji: '🔴' },
     b: { nombre: 'Azul', color: '#3fa7ff', emoji: '🔵' }
@@ -28,15 +31,26 @@
   const norm = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
   const normSemilla = c => String(c || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
 
-  const PALABRAS = (() => {
+  /** Lista sin repetidas (se queda la primera aparición, así el orden es igual en todos los aparatos). */
+  function sinRepetir(lista) {
     const vistos = new Set();
-    return String(window.PISTA_PALABRAS || '').split(/[,\n]/).map(p => p.trim()).filter(p => {
+    return lista.filter(p => {
       const k = norm(p);
       if (!k || vistos.has(k)) return false;
       vistos.add(k);
       return true;
     });
-  })();
+  }
+  const CATS = (window.PISTA_CATEGORIAS || []).slice(0, 10).map((c, k) => ({
+    id: c.id, nombre: c.nombre, icono: c.icono, bit: 1 << k,
+    palabras: sinRepetir(String(c.palabras || '').split(/[,\n]/).map(p => p.trim()))
+  }));
+  const TODAS = (1 << CATS.length) - 1;
+  const catPorId = id => CATS.find(c => c.id === id);
+  const PALABRAS = sinRepetir([].concat(...CATS.map(c => c.palabras)));
+  const mascaraDe = ids => ids.reduce((m, id) => m | ((catPorId(id) || {}).bit || 0), 0);
+  const idsDe = m => CATS.filter(c => m & c.bit).map(c => c.id);
+  const palabrasDe = m => sinRepetir([].concat(...CATS.filter(c => m & c.bit).map(c => c.palabras)));
 
   let app = null;
 
@@ -63,12 +77,21 @@
     return arr;
   }
 
+  /** Las categorías van "escondidas" en el código: cada código de 4 letras corresponde a una combinación. */
+  function categoriasDe(semilla) {
+    const m = Math.floor(azarDe('cats:' + semilla)() * (TODAS + 1));
+    return m === 0 ? TODAS : m;
+  }
+
   function tablero(semilla) {
     const rnd = azarDe('pista:' + semilla);
-    const palabras = mezclar(PALABRAS.slice(), rnd).slice(0, 25);
+    const mascara = categoriasDe(semilla);
+    let lista = palabrasDe(mascara);
+    if (lista.length < 25) lista = PALABRAS;
+    const palabras = mezclar(lista.slice(), rnd).slice(0, 25);
     const empieza = rnd() < 0.5 ? 'a' : 'b';
     const clave = mezclar([].concat(Array(9).fill(empieza), Array(8).fill(otro(empieza)), Array(7).fill('n'), ['x']), rnd);
-    return { palabras, clave, empieza };
+    return { palabras, clave, empieza, cats: idsDe(mascara) };
   }
 
   function semillaNueva() {
@@ -77,16 +100,20 @@
     return c;
   }
 
-  /** Busca un código cuyo tablero repita pocas palabras de las últimas partidas. */
-  function semillaFresca() {
+  /** Busca un código de esas categorías cuyo tablero repita pocas palabras de las últimas partidas. */
+  function semillaFresca(cats) {
+    let meta = mascaraDe(cats || []);
+    if (!meta) meta = TODAS;
     const usadas = new Set(Store.get('pista.usadas', []));
-    let mejor = semillaNueva(), menos = Infinity;
-    for (let k = 0; k < 30; k++) {
+    let mejor = null, menos = Infinity, probadas = 0;
+    for (let k = 0; k < 20000 && probadas < 20; k++) {
       const c = semillaNueva();
+      if (categoriasDe(c) !== meta) continue;
+      probadas++;
       const rep = tablero(c).palabras.filter(p => usadas.has(p)).length;
       if (rep < menos) { mejor = c; menos = rep; if (!rep) break; }
     }
-    return mejor;
+    return mejor || semillaNueva();
   }
 
   function anotarUsadas(palabras) {
@@ -97,11 +124,22 @@
   // =====================================================================
   //  ESTADO Y REGLAS (lo lleva el celular local o el anfitrión)
   // =====================================================================
+  /** Opciones guardadas. voz: la pista se dice en voz alta y no se escribe. */
+  function cargarConfig() {
+    const c = Store.get('pista.config', {}) || {};
+    let cats = Array.isArray(c.cats) ? c.cats.filter(catPorId) : CATS.map(x => x.id);
+    if (!cats.length) cats = CATS.map(x => x.id);
+    const turnos = TURNOS_COOP.some(t => t.n === c.turnos) ? c.turnos : TURNOS_COOP[1].n;
+    return { voz: !!c.voz, cats, coop: !!c.coop, turnos };
+  }
+
   function estadoNuevo() {
+    const cfg = cargarConfig();
     return {
       fase: 'sala', semilla: null, palabras: [], clave: [], rev: [], empieza: 'a', turno: 'a',
       pista: null, toques: 0, ganador: null, motivo: null, log: [], marcas: {},
-      nombres: { a: LADOS.a.nombre, b: LADOS.b.nombre }, jugadores: [],
+      nombres: { a: LADOS.a.nombre, b: LADOS.b.nombre }, jugadores: [], voz: cfg.voz, cats: cfg.cats,
+      coop: cfg.coop, turnosMax: cfg.turnos, usados: 0,
       evento: { n: 0, tipo: null }, registrada: false
     };
   }
@@ -113,8 +151,10 @@
     Object.assign(s, {
       fase: 'juego', semilla, palabras: t.palabras, clave: t.clave, rev: t.palabras.map(() => 0),
       empieza: t.empieza, turno: t.empieza, nTurno: (s.nTurno || 0) + 1, pista: null, toques: 0, ganador: null, motivo: null,
-      log: [], marcas: {}, registrada: false
+      log: [], marcas: {}, registrada: false, cats: t.cats, usados: 0
     });
+    // Cooperativo: todos juegan con el color que empieza (el de 9 palabras)
+    if (s.coop) s.jugadores.forEach(j => { j.equipo = t.empieza; });
     anotarUsadas(t.palabras);
     evento(s, 'inicio');
   }
@@ -131,13 +171,19 @@
     if (u) u.cerrado = true;
   }
 
-  function finTurno(s, tipo) {
+  /** costo: turnos que se gastan en cooperativo (2 si tocaron una palabra del otro color). */
+  function finTurno(s, tipo, costo) {
     cerrarLog(s);
-    s.turno = otro(s.turno);
     s.nTurno = (s.nTurno || 0) + 1;
     s.pista = null;
     s.toques = 0;
     s.marcas = {};
+    if (s.coop) {
+      s.usados = Math.min(s.turnosMax, (s.usados || 0) + (costo || 1));
+      if (s.usados >= s.turnosMax) return terminar(s, null, 'turnos');
+    } else {
+      s.turno = otro(s.turno);
+    }
     evento(s, tipo || 'turno');
   }
 
@@ -175,7 +221,13 @@
     if (!u || u.cerrado || u.l !== s.turno) { u = { l: s.turno, palabra: null, n: null, r: [] }; s.log.push(u); }
     u.r.push(i);
 
-    if (tipo === 'x') return terminar(s, otro(s.turno), 'bomba', i);
+    if (tipo === 'x') return terminar(s, s.coop ? null : otro(s.turno), 'bomba', i);
+    if (s.coop) {
+      if (!quedan(s, s.turno)) return terminar(s, s.turno, 'todas', i);
+      if (tipo !== s.turno) return finTurno(s, tipo === 'n' ? 'fallo' : 'trampa', tipo === 'n' ? 1 : 2);
+      if (s.pista && s.pista.n > 0 && s.pista.n !== INF && s.toques >= s.pista.n + 1) return finTurno(s, 'limite');
+      return evento(s, 'acierto', i);
+    }
     if (!quedan(s, 'a')) return terminar(s, 'a', 'todas', i);
     if (!quedan(s, 'b')) return terminar(s, 'b', 'todas', i);
     if (tipo !== s.turno) return finTurno(s, 'fallo');
@@ -192,7 +244,7 @@
     const indiceOk = Number.isInteger(i) && i >= 0 && i < s.palabras.length && !s.rev[i];
 
     if (a.a === 'pista') {
-      if (s.fase !== 'juego' || s.pista) return false;
+      if (s.fase !== 'juego' || s.pista || (s.voz && !ctx.local)) return false;
       if (!ctx.local && !(enTurno && esJefe)) return false;
       if (errorPista(s, a.palabra)) return false;
       const n = +a.n === INF ? INF : Math.max(0, Math.min(9, Math.floor(+a.n || 0)));
@@ -205,19 +257,19 @@
       return true;
     }
     if (a.a === 'marcar') {
-      if (ctx.local || s.fase !== 'juego' || !s.pista || !enTurno || esJefe || !indiceOk) return false;
+      if (ctx.local || s.fase !== 'juego' || !(s.pista || s.voz) || !enTurno || esJefe || !indiceOk) return false;
       if (s.marcas[jid] === i) delete s.marcas[jid]; else s.marcas[jid] = i;
       return true;
     }
     if (a.a === 'revelar') {
       if (s.fase !== 'juego' || !indiceOk) return false;
-      if (!ctx.local && !(enTurno && !esJefe && s.pista)) return false;
+      if (!ctx.local && !(enTurno && !esJefe && (s.pista || s.voz))) return false;
       revelar(s, i);
       return true;
     }
     if (a.a === 'pasar') {
       if (s.fase !== 'juego') return false;
-      if (!(ctx.local || ctx.host || (enTurno && !esJefe && s.pista && s.toques > 0))) return false;
+      if (!(ctx.local || ctx.host || (enTurno && !esJefe && (s.pista || s.voz) && s.toques > 0))) return false;
       finTurno(s);
       return true;
     }
@@ -242,8 +294,9 @@
         m: marcas[i] || [], mia: !!jid && s.marcas[jid] === i
       })),
       claveLocal: ctx.local ? s.clave.slice() : null,
-      empieza: s.empieza, turno: s.turno, nTurno: s.nTurno || 0, pista: s.pista, toques: s.toques,
+      voz: !!s.voz, cats: s.cats || [], empieza: s.empieza, turno: s.turno, nTurno: s.nTurno || 0, pista: s.pista, toques: s.toques,
       ganador: s.ganador, motivo: s.motivo, nombres: s.nombres,
+      coop: !!s.coop, turnosMax: s.turnosMax || 8, usados: s.usados || 0,
       quedan: { a: quedan(s, 'a'), b: quedan(s, 'b') }, total: { a: total(s, 'a'), b: total(s, 'b') },
       log: s.log.map(u => ({ l: u.l, palabra: u.palabra, n: u.n, r: u.r.map(k => ({ p: s.palabras[k], c: s.clave[k] })) })),
       jugadores: s.jugadores.map(j => ({ id: j.id, nombre: j.nombre, conectado: j.conectado, equipo: j.equipo, jefe: j.jefe })),
@@ -256,6 +309,15 @@
   function registrar(s) {
     if (s.registrada || s.fase !== 'final') return;
     s.registrada = true;
+    if (s.coop) {
+      // Cooperativo: un solo equipo, suma las palabras encontradas y la victoria si las encontró todas
+      const id = (s.equiposApp || ['pista:coop'])[0];
+      const e = app.equipo(id);
+      const l = s.empieza;
+      app.registrarPartida(ID, NOMBRE + ' (coop)', [{ id, nombre: s.nombres[l], color: e ? e.color : LADOS[l].color,
+        puntos: total(s, l) - quedan(s, l) }], s.ganador ? [id] : []);
+      return;
+    }
     const ids = s.equiposApp || ['pista:a', 'pista:b'];
     const res = ['a', 'b'].map((l, k) => {
       const e = app.equipo(ids[k]);
@@ -307,7 +369,7 @@
   // ---------- Tablero compartido ----------
   function hacerLocal(a) {
     const s = ses.s;
-    if (a.a === 'otraPartida') partidaNueva(s, semillaFresca());
+    if (a.a === 'otraPartida') partidaNueva(s, semillaFresca(s.cats || cargarConfig().cats));
     else if (!accion(s, null, a, { local: true, host: true })) return;
     ses.sel = null;
     registrar(s);
@@ -315,12 +377,14 @@
     pintar();
   }
 
+  /** eqB === null: cooperativo (un solo equipo contra el tablero). */
   function empezarLocal(eqA, eqB) {
     cerrarSesion();
     const s = estadoNuevo();
-    s.nombres = { a: eqA.nombre, b: eqB.nombre };
-    s.equiposApp = [eqA.id, eqB.id];
-    partidaNueva(s, semillaFresca());
+    s.coop = !eqB;
+    s.nombres = { a: eqA.nombre, b: eqB ? eqB.nombre : eqA.nombre };
+    s.equiposApp = eqB ? [eqA.id, eqB.id] : [eqA.id];
+    partidaNueva(s, semillaFresca(cargarConfig().cats));
     Store.set('pista.local', s);
     abrirLocal(s);
   }
@@ -378,6 +442,7 @@
 
   /** El equipo con menos gente (para los que van llegando). */
   function equipoChico(s) {
+    if (s.coop) return s.fase === 'sala' ? 'a' : s.empieza;
     const na = delEquipo(s, 'a').length, nb = delEquipo(s, 'b').length;
     return na <= nb ? 'a' : 'b';
   }
@@ -427,7 +492,15 @@
     });
   }
 
-  const listoParaEmpezar = s => ['a', 'b'].every(l => delEquipo(s, l).filter(j => j.conectado).length >= MIN_POR_EQUIPO);
+  const listoParaEmpezar = s => (s.coop
+    ? activos(s).length >= MIN_COOP
+    : ['a', 'b'].every(l => delEquipo(s, l).filter(j => j.conectado).length >= MIN_POR_EQUIPO));
+
+  /** Cooperativo: todos en un mismo equipo y con un solo jefe. */
+  function juntarTodos(s) {
+    const jefe = s.jugadores.find(j => j.jefe && j.conectado);
+    s.jugadores.forEach(j => { j.equipo = 'a'; j.jefe = j === jefe; });
+  }
 
   function accionHost(jid, a) {
     const s = ses.s;
@@ -435,28 +508,55 @@
     const me = jugador(s, jid);
     let ok = false;
     if (a.a === 'equipo') {
-      if (me && s.fase === 'sala' && (a.l === 'a' || a.l === 'b') && me.equipo !== a.l) { me.equipo = a.l; me.jefe = false; ok = true; }
+      if (me && s.fase === 'sala' && !s.coop && (a.l === 'a' || a.l === 'b') && me.equipo !== a.l) { me.equipo = a.l; me.jefe = false; ok = true; }
+    } else if (a.a === 'coop') {
+      if (host && s.fase === 'sala') {
+        s.coop = !!a.on;
+        if (s.coop) juntarTodos(s);
+        else barajar(activos(s)).forEach((j, k) => { j.equipo = k % 2 ? 'b' : 'a'; j.jefe = false; });
+        Store.set('pista.config', Object.assign(cargarConfig(), { coop: s.coop }));
+        ok = true;
+      }
+    } else if (a.a === 'turnos') {
+      if (host && s.fase === 'sala' && TURNOS_COOP.some(t => t.n === +a.n)) {
+        s.turnosMax = +a.n;
+        Store.set('pista.config', Object.assign(cargarConfig(), { turnos: s.turnosMax }));
+        ok = true;
+      }
     } else if (a.a === 'jefe') {
       if (me && s.fase === 'sala' && me.equipo) {
         if (me.jefe) me.jefe = false; else hacerJefe(s, me);
+        ok = true;
+      }
+    } else if (a.a === 'voz') {
+      if (host) {
+        s.voz = a.on === undefined ? !s.voz : !!a.on;
+        Store.set('pista.config', Object.assign(cargarConfig(), { voz: s.voz }));
+        ok = true;
+      }
+    } else if (a.a === 'cats') {
+      const ids = Array.isArray(a.ids) ? a.ids.filter(catPorId) : [];
+      if (host && s.fase === 'sala' && ids.length) {
+        s.cats = ids;
+        Store.set('pista.config', Object.assign(cargarConfig(), { cats: ids }));
         ok = true;
       }
     } else if (a.a === 'hacerJefe') {
       const j = jugador(s, a.id);
       if (host && j && j.equipo) { hacerJefe(s, j); ok = true; }
     } else if (a.a === 'mezclar') {
-      if (host && s.fase === 'sala') {
+      if (host && s.fase === 'sala' && !s.coop) {
         const gente = barajar(activos(s));
         gente.forEach((j, k) => { j.equipo = k % 2 ? 'b' : 'a'; j.jefe = false; });
         asegurarJefes(s);
         ok = true;
       }
     } else if (a.a === 'empezar') {
-      if (host && s.fase === 'sala' && listoParaEmpezar(s)) { asegurarJefes(s); partidaNueva(s, semillaNueva()); ok = true; }
+      if (host && s.fase === 'sala' && listoParaEmpezar(s)) { asegurarJefes(s); partidaNueva(s, semillaFresca(s.cats)); ok = true; }
     } else if (a.a === 'otraPartida') {
-      if (host && s.fase !== 'sala' && listoParaEmpezar(s)) { rotarJefes(s); asegurarJefes(s); partidaNueva(s, semillaNueva()); ok = true; }
+      if (host && s.fase !== 'sala' && listoParaEmpezar(s)) { rotarJefes(s); asegurarJefes(s); partidaNueva(s, semillaFresca(s.cats)); ok = true; }
     } else if (a.a === 'volverSala') {
-      if (host && s.fase !== 'sala') { s.fase = 'sala'; s.pista = null; s.marcas = {}; ok = true; }
+      if (host && s.fase !== 'sala') { s.fase = 'sala'; s.pista = null; s.marcas = {}; if (s.coop) juntarTodos(s); ok = true; }
     } else if (a.a === 'quitar') {
       const j = jugador(s, a.id);
       if (host && j && !j.conectado && j.id !== s.anfitrionId) { s.jugadores = s.jugadores.filter(x => x !== j); ok = true; }
@@ -553,10 +653,24 @@
   function puedeTocar(v) {
     if (v.fase !== 'juego') return false;
     if (v.local) return true;
-    return !!(v.pista && v.mi && v.mi.equipo === v.turno && !v.mi.jefe);
+    return !!((v.pista || v.voz) && v.mi && v.mi.equipo === v.turno && !v.mi.jefe);
   }
 
   function htmlMarcador(v) {
+    if (v.coop) {
+      const l = v.empieza;
+      const quedanT = v.turnosMax - v.usados;
+      return `<div class="pc-marcador">
+        <div class="pc-lado activo" style="--c:${LADOS[l].color}">
+          <span class="pc-lado-nombre">${lado(v, l)}</span>
+          <span><b>${v.quedan[l]}</b> <small>de ${v.total[l]} por encontrar</small></span>
+        </div>
+        <div class="pc-lado ${quedanT <= 2 && v.fase === 'juego' ? 'activo' : ''}" style="--c:#ffc145">
+          <span class="pc-lado-nombre">⏳ Turnos</span>
+          <span><b>${quedanT}</b> <small>de ${v.turnosMax} por jugar</small></span>
+        </div>
+      </div>`;
+    }
     return `<div class="pc-marcador">${['a', 'b'].map(l => `
       <div class="pc-lado ${v.fase === 'juego' && v.turno === l ? 'activo' : ''}" style="--c:${LADOS[l].color}">
         <span class="pc-lado-nombre">${lado(v, l)}</span>
@@ -623,11 +737,22 @@
     if (v.local) {
       cuerpo = v.pista
         ? `${htmlPista(v)}<p class="ayuda">Toca una palabra y confirma. Toca de nuevo para revelarla al tiro.</p>`
+        : v.voz
+        ? `<p>🗣️ El jefe de pistas de ${lado(v, l)} dice su pista <b>en voz alta</b>: una palabra y un número.</p>
+            <p class="ayuda">Toquen las palabras y confirmen. ${v.toques ? `Llevan ${v.toques}.` : ''}</p>`
         : `<p class="ayuda">El jefe de pistas de ${lado(v, l)} da su pista en voz alta: <b>una palabra y un número</b>.
             Anótala si quieren (opcional) o toquen directo las palabras.</p>${htmlFormPista(v)}`;
     } else {
       const mio = v.mi && v.mi.equipo === l;
-      if (!v.pista) {
+      if (!v.pista && v.voz) {
+        cuerpo = mio && v.mi.jefe
+          ? '<p><b>¡Te toca! 🗣️</b> Di tu pista <b>en voz alta</b>: una palabra y cuántas son. Tu equipo ya puede tocar.</p>'
+          : mio
+          ? `<p>🗣️ Escuchen la pista de <b>${esc(jefeNombre(v, l))}</b>.</p>
+             <p class="ayuda">Toca una palabra para marcarla (tu equipo la ve) y confírmala para revelarla.</p>`
+          : `<p class="ayuda">🗣️ ${esc(jefeNombre(v, l))} da la pista en voz alta.</p>`;
+        if (v.toques) cuerpo += `<small>Llevan ${v.toques} ${v.toques === 1 ? 'palabra' : 'palabras'}</small>`;
+      } else if (!v.pista) {
         cuerpo = mio && v.mi.jefe
           ? `<p><b>¡Te toca dar la pista! 🕵️</b> Una palabra que conecte palabras de tu color y cuántas son.</p>${htmlFormPista(v)}`
           : `<p class="ayuda">⏳ ${esc(jefeNombre(v, l))} está pensando la pista…</p>`;
@@ -637,8 +762,11 @@
           : mio ? '<p class="ayuda">Tu equipo está adivinando. ¡No hagas caras! 😶</p>' : '');
       }
     }
+    if (v.coop) cuerpo += `<small class="nota">⚪ termina el turno · ${LADOS[otro(l)].emoji} les quita un turno extra · 💣 pierden</small>`;
     return `<div class="pc-turno" style="--c:${c}">
-      <div class="pc-turno-quien">Turno de ${lado(v, l)}</div>
+      <div class="pc-turno-quien">${v.coop
+        ? `Turno ${Math.min(v.usados + 1, v.turnosMax)} de ${v.turnosMax}${v.usados + 1 >= v.turnosMax ? ' · ¡el último! 😬' : ''}`
+        : `Turno de ${lado(v, l)}`}</div>
       ${cuerpo}
     </div>`;
   }
@@ -649,7 +777,7 @@
       <summary>📜 Pistas dadas (${v.log.length})</summary>
       <ul>${v.log.slice().reverse().map(u => `
         <li><span style="color:${LADOS[u.l].color}">${LADOS[u.l].emoji}</span>
-          <b>${u.palabra ? esc(u.palabra) + ' · ' + textoN(u.n) : '(sin anotar)'}</b>
+          <b>${u.palabra ? esc(u.palabra) + ' · ' + textoN(u.n) : (v.voz ? '🗣️ en voz alta' : '(sin anotar)')}</b>
           ${u.r.length ? '→ ' + u.r.map(r => `${ICONO_TIPO[r.c]} ${esc(r.p)}`).join(', ') : ''}</li>`).join('')}</ul>
     </details>`;
   }
@@ -678,7 +806,7 @@
     }
     const mio = v.mi && v.mi.equipo === v.turno && !v.mi.jefe;
     let html = '';
-    if (v.fase === 'juego' && mio && v.pista) {
+    if (v.fase === 'juego' && mio && (v.pista || v.voz)) {
       html += `<button type="button" class="btn btn-sec" data-acc="pasar" ${v.toques ? '' : 'disabled'}>⏭️ Terminar turno</button>`;
       if (!v.toques) html += '<p class="ayuda centrado">Hay que adivinar al menos una palabra antes de pasar.</p>';
     }
@@ -686,6 +814,7 @@
       html += `<details class="talla-host">
         <summary>⚙️ Opciones del anfitrión</summary>
         <button type="button" class="btn btn-sec btn-chico" data-acc="pasar">⏭️ Pasar el turno</button>
+        <button type="button" class="btn btn-sec btn-chico" data-acc="voz">${v.voz ? '✍️ Volver a escribir las pistas' : '🗣️ Pistas en voz alta (sin escribirlas)'}</button>
         <p class="ayuda">🕵️ Cambiar jefe de pistas (si alguno se desconectó):</p>
         <div class="chips">${v.jugadores.filter(j => j.equipo && !j.jefe).map(j =>
           `<button type="button" class="chip" data-acc="hacerJefe" data-id="${j.id}">${LADOS[j.equipo].emoji} ${esc(j.nombre)}</button>`).join('')}</div>
@@ -708,20 +837,11 @@
   }
 
   function htmlFinal(v) {
+    if (v.coop) return htmlFinalCoop(v);
     const g = v.ganador;
     const motivo = v.motivo === 'bomba'
       ? `💣 ${lado(v, otro(g))} tocó la bomba.`
       : `¡Encontró todas sus palabras!`;
-    let botones;
-    if (v.local) {
-      botones = `<button type="button" class="btn btn-primario btn-grande" data-acc="otraPartida">🔄 Otra partida</button>
-        <button type="button" class="btn btn-sec" data-ir="#/juego/${ID}">⚙️ Cambiar equipos</button>`;
-    } else if (v.esHost) {
-      botones = `<button type="button" class="btn btn-primario btn-grande" data-acc="otraPartida">🔄 Otra partida <small>(cambian los jefes)</small></button>
-        <button type="button" class="btn btn-sec" data-acc="volverSala">↩️ Volver a la sala</button>`;
-    } else {
-      botones = '<p class="ayuda centrado">⏳ Esperando a que el anfitrión arme otra partida…</p>';
-    }
     return `
       <div class="pc-ganador" style="--c:${LADOS[g].color}">
         <div class="pc-copa">🏆</div>
@@ -730,7 +850,40 @@
       </div>
       ${htmlMarcador(v)}
       ${htmlTablero(v)}
-      ${botones}
+      ${botonesFinal(v)}
+      ${htmlLog(v)}`;
+  }
+
+  function botonesFinal(v) {
+    if (v.local) {
+      return `<button type="button" class="btn btn-primario btn-grande" data-acc="otraPartida">🔄 Otra partida</button>
+        <button type="button" class="btn btn-sec" data-ir="#/juego/${ID}">⚙️ Cambiar equipos</button>`;
+    }
+    if (v.esHost) {
+      return `<button type="button" class="btn btn-primario btn-grande" data-acc="otraPartida">🔄 Otra partida <small>(${v.coop ? 'cambia el jefe' : 'cambian los jefes'})</small></button>
+        <button type="button" class="btn btn-sec" data-acc="volverSala">↩️ Volver a la sala</button>`;
+    }
+    return '<p class="ayuda centrado">⏳ Esperando a que el anfitrión arme otra partida…</p>';
+  }
+
+  function htmlFinalCoop(v) {
+    const l = v.empieza;
+    const gano = !!v.ganador;
+    const titulo = gano ? '¡Lo lograron! 🎉' : 'Perdieron 😵';
+    const motivo = gano
+      ? `Encontraron las ${v.total[l]} palabras usando ${v.usados + 1} de ${v.turnosMax} turnos.`
+      : v.motivo === 'bomba'
+      ? `💣 Tocaron la bomba. Les faltaban ${v.quedan[l]}.`
+      : `⏳ Se acabaron los turnos. Les faltaban ${v.quedan[l]}.`;
+    return `
+      <div class="pc-ganador" style="--c:${gano ? LADOS[l].color : '#9a917a'}">
+        <div class="pc-copa">${gano ? '🏆' : '💀'}</div>
+        <h2>${titulo}</h2>
+        <p>${motivo}</p>
+      </div>
+      ${htmlMarcador(v)}
+      ${htmlTablero(v)}
+      ${botonesFinal(v)}
       ${htmlLog(v)}`;
   }
 
@@ -750,18 +903,20 @@
 
   function htmlSala(v) {
     const mi = v.mi || {};
-    const listo = ['a', 'b'].every(l => v.jugadores.filter(j => j.equipo === l && j.conectado).length >= MIN_POR_EQUIPO);
-    const columnas = ['a', 'b'].map(l => {
-      const gente = v.jugadores.filter(j => j.equipo === l);
+    const listo = v.coop
+      ? v.jugadores.filter(j => j.conectado).length >= MIN_COOP
+      : ['a', 'b'].every(l => v.jugadores.filter(j => j.equipo === l && j.conectado).length >= MIN_POR_EQUIPO);
+    const columnas = (v.coop ? ['a'] : ['a', 'b']).map(l => {
+      const gente = v.coop ? v.jugadores : v.jugadores.filter(j => j.equipo === l);
       return `<div class="pc-equipo" style="--c:${LADOS[l].color}">
-        <h3>${lado(v, l)} <small>· ${gente.length}</small></h3>
+        <h3>${v.coop ? '🤝 Todos juntos' : lado(v, l)} <small>· ${gente.length}</small></h3>
         <div class="personas">${gente.map(j => `
           <span class="persona ${j.conectado ? '' : 'desconectado'} ${j.id === v.yo ? 'yo' : ''}" style="--c:${LADOS[l].color}">
             <span class="persona-nombre">${j.jefe ? '🕵️ ' : ''}${esc(j.nombre)}</span>
             ${!j.conectado ? '<span class="persona-estado" title="Desconectado">📴</span>' : ''}
             ${v.esHost && !j.conectado ? `<button type="button" class="persona-x" data-acc="quitar" data-id="${j.id}" aria-label="Quitar">×</button>` : ''}
           </span>`).join('') || '<span class="ayuda">Nadie todavía</span>'}</div>
-        ${mi.equipo !== l ? `<button type="button" class="btn btn-sec btn-chico" data-acc="equipo" data-l="${l}">Cambiarme aquí</button>` : ''}
+        ${!v.coop && mi.equipo !== l ? `<button type="button" class="btn btn-sec btn-chico" data-acc="equipo" data-l="${l}">Cambiarme aquí</button>` : ''}
       </div>`;
     }).join('');
 
@@ -788,14 +943,53 @@
 
     return `
       ${cabecera}
-      <div class="pc-equipos">${columnas}</div>
+      <h3 class="subtitulo">Modo</h3>
+      ${v.esHost
+        ? `<div class="chips">
+             <button type="button" class="chip ${v.coop ? '' : 'on'}" data-coop="0">⚔️ Equipos</button>
+             <button type="button" class="chip ${v.coop ? 'on' : ''}" data-coop="1">🤝 Cooperativo</button>
+           </div>`
+        : `<p class="ayuda">${v.coop ? '🤝 Cooperativo: todos juntos contra el tablero.' : '⚔️ Dos equipos, uno contra otro.'}</p>`}
+      ${v.coop ? htmlTurnosCoop(v.turnosMax, v.esHost) : ''}
+      <div class="pc-equipos ${v.coop ? 'uno' : ''}">${columnas}</div>
       ${mi.equipo ? `<button type="button" class="btn btn-sec" data-acc="jefe">${mi.jefe ? '🙅 Ya no quiero ser jefe' : '🕵️ Quiero ser jefe de pistas'}</button>` : ''}
-      <p class="ayuda">Cada equipo necesita al menos ${MIN_POR_EQUIPO} personas. Si nadie se ofrece de jefe 🕵️, se elige al azar.</p>
+      <p class="ayuda">${v.coop
+        ? `Desde ${MIN_COOP} personas: un jefe de pistas y el resto adivina.`
+        : `Cada equipo necesita al menos ${MIN_POR_EQUIPO} personas.`} Si nadie se ofrece de jefe 🕵️, se elige al azar.</p>
+      <h3 class="subtitulo">Categorías</h3>
+      ${v.esHost ? htmlChipsCats(v.cats) : `<p class="ayuda">${v.cats.map(id => { const c = catPorId(id); return c ? c.icono + ' ' + esc(c.nombre) : ''; }).join(' · ')}</p>`}
+      ${v.esHost
+        ? `<label class="switch"><input type="checkbox" data-voz ${v.voz ? 'checked' : ''}><span></span>
+             <span class="pc-switch-txt">🗣️ Pista en voz alta <small class="nota">(están todos juntos: el jefe la dice y no la escribe)</small></span></label>`
+        : `<p class="ayuda">${v.voz ? '🗣️ Las pistas se dicen en voz alta.' : '✍️ El jefe escribe la pista en su celular.'}</p>`}
       ${v.esHost ? `
-        <button type="button" class="btn btn-sec" data-acc="mezclar">🔀 Equipos al azar</button>
+        ${v.coop ? '' : '<button type="button" class="btn btn-sec" data-acc="mezclar">🔀 Equipos al azar</button>'}
         <button type="button" class="btn btn-primario btn-grande" data-acc="empezar" ${listo ? '' : 'disabled'}>¡Empezar partida! ▶</button>`
         : '<p class="ayuda centrado">⏳ Esperando a que el anfitrión empiece la partida…</p>'}
       <button type="button" class="btn btn-sec btn-chico centrar" data-reglas>📖 Reglas</button>`;
+  }
+
+  /** Dificultad del cooperativo (turnos disponibles). */
+  function htmlTurnosCoop(n, editable) {
+    if (!editable) {
+      const t = TURNOS_COOP.find(x => x.n === n) || { nombre: '' };
+      return `<p class="ayuda">${t.nombre} · ${n} turnos para encontrar las 9 palabras.</p>`;
+    }
+    return `<div class="chips">${TURNOS_COOP.map(t => `
+      <button type="button" class="chip ${t.n === n ? 'on' : ''}" data-turnos="${t.n}">${t.nombre} <small>${t.n} turnos</small></button>`).join('')}</div>`;
+  }
+
+  function htmlChipsCats(sel) {
+    return `<div class="chips">${CATS.map(c => `
+      <button type="button" class="chip ${sel.includes(c.id) ? 'on' : ''}" data-cat="${c.id}">
+        ${c.icono} ${esc(c.nombre)} <small>${c.palabras.length}</small></button>`).join('')}</div>`;
+  }
+
+  /** Activa/desactiva una categoría (sin dejar la lista vacía). Devuelve la lista nueva o null. */
+  function alternarCat(sel, id) {
+    const nueva = sel.includes(id) ? sel.filter(x => x !== id) : sel.concat(id);
+    if (!nueva.length) { alert('Tiene que quedar al menos una categoría.'); return null; }
+    return CATS.map(c => c.id).filter(x => nueva.includes(x));
   }
 
   // ----- Dibujo -----
@@ -812,13 +1006,14 @@
     ses.ultimoEvento = e.n;
     const mio = !v.local && v.mi && v.mi.equipo === v.turno;
     if (e.tipo === 'acierto') { app.sonido.ok(); vibrar(30); }
-    if (e.tipo === 'fallo') { app.sonido.error(); vibrar([80, 40, 80]); }
+    if (e.tipo === 'fallo' || e.tipo === 'trampa') { app.sonido.error(); vibrar([80, 40, 80]); }
     if (e.tipo === 'limite') { app.sonido.ok(); app.sonido.tono(440, 0.15, 'sine', 0.12, 0.3); }
     if (e.tipo === 'turno' || e.tipo === 'inicio') { app.sonido.pase(); if (mio && v.mi.jefe) vibrar([60, 40, 60]); }
     if (e.tipo === 'pista') { app.sonido.pase(); if (mio && !v.mi.jefe) vibrar([60, 40, 60]); }
     if (e.tipo === 'final') {
       if (v.motivo === 'bomba') app.sonido.fin();
-      if (v.local || (v.mi && v.mi.equipo === v.ganador)) { app.sonido.victoria(); vibrar([100, 60, 100]); }
+      if (v.coop) { if (v.ganador) { app.sonido.victoria(); vibrar([100, 60, 100]); } else if (v.motivo !== 'bomba') app.sonido.error(); }
+      else if (v.local || (v.mi && v.mi.equipo === v.ganador)) { app.sonido.victoria(); vibrar([100, 60, 100]); }
       else if (v.motivo !== 'bomba') app.sonido.error();
     }
   }
@@ -928,6 +1123,22 @@
       hacer(a);
     });
 
+    if (v.fase === 'sala' && v.esHost) {
+      raiz.querySelectorAll('[data-cat]').forEach(ch => ch.addEventListener('click', () => {
+        const ids = alternarCat(v.cats, ch.dataset.cat);
+        if (ids) hacer({ a: 'cats', ids });
+      }));
+    }
+    if (v.fase === 'sala' && v.esHost) {
+      raiz.querySelectorAll('[data-coop]').forEach(ch => ch.addEventListener('click', () => {
+        const on = ch.dataset.coop === '1';
+        if (on !== v.coop) hacer({ a: 'coop', on });
+      }));
+      raiz.querySelectorAll('[data-turnos]').forEach(ch => ch.addEventListener('click', () => hacer({ a: 'turnos', n: +ch.dataset.turnos })));
+    }
+    const voz = raiz.querySelector('[data-voz]');
+    if (voz) voz.addEventListener('change', () => hacer({ a: 'voz', on: voz.checked }));
+
     // Formulario de la pista
     const form = raiz.querySelector('#formPista');
     if (form) {
@@ -1009,7 +1220,9 @@
     app.render(`
       <div class="pc">
         <div class="pc-rol" style="--c:${LADOS[t.empieza].color}">🔑 Clave del tablero <b>${semilla}</b> ·
-          empieza ${LADOS[t.empieza].emoji} (tiene 9 palabras)</div>
+          empieza ${LADOS[t.empieza].emoji} (tiene 9 palabras)<br>
+          <small>🤝 En cooperativo ustedes son ${LADOS[t.empieza].emoji} y las ${LADOS[otro(t.empieza)].emoji} son trampas.</small><br>
+          <small>${t.cats.map(id => catPorId(id).icono).join(' ')}</small></div>
         <div class="pc-tablero">${t.palabras.map((p, i) => `
           <div class="pc-carta quieto ${claseLargo(p)} k-${t.clave[i]}"><span class="pc-palabra">${esc(p)}</span></div>`).join('')}</div>
         <p class="ayuda">${LADOS.a.emoji} y ${LADOS.b.emoji} son los equipos, ⚪ neutras y ⬛ la bomba 💣.
@@ -1032,6 +1245,7 @@
 
   function pantallaConfig() {
     cerrarSesion();
+    const cfg = cargarConfig();
     const pendiente = partidaLocalGuardada();
     let elegidos = Store.get('pista.equipos', []);
     const valido = id => !!app.equipo(id);
@@ -1049,7 +1263,9 @@
     app.render(`
       ${pendiente ? `
         <div class="aviso">
-          <span>Hay un tablero a medias en este aparato (${esc(pendiente.nombres.a)} vs ${esc(pendiente.nombres.b)}).</span>
+          <span>Hay un tablero a medias en este aparato (${pendiente.coop
+            ? `🤝 ${esc(pendiente.nombres.a)}, cooperativo`
+            : `${esc(pendiente.nombres.a)} vs ${esc(pendiente.nombres.b)}`}).</span>
           <button class="btn btn-primario btn-chico" id="continuar">Continuar ▶</button>
         </div>` : ''}
 
@@ -1057,24 +1273,38 @@
         <h2>🕵️ ${NOMBRE}</h2>
         <p>Dos equipos, 25 palabras. Cada <b>jefe de pistas</b> sabe cuáles son de su equipo y da pistas de
         <b>una sola palabra + un número</b>. ¡Encuentren las suyas antes que el otro equipo y no toquen la <b>bomba 💣</b>!</p>
+        <p>🤝 <b>Cooperativo</b> (desde 2 personas): todos juntos contra el tablero, con turnos limitados.</p>
         <button type="button" class="btn btn-sec btn-chico" data-reglas>📖 Reglas completas</button>
       </section>
 
+      <h3 class="subtitulo">Modo</h3>
+      <div class="chips">
+        <button type="button" class="chip ${cfg.coop ? '' : 'on'}" data-coop="0">⚔️ Equipos <small>4+</small></button>
+        <button type="button" class="chip ${cfg.coop ? 'on' : ''}" data-coop="1">🤝 Cooperativo <small>2+</small></button>
+      </div>
+      ${cfg.coop ? `<p class="ayuda">Un jefe de pistas y el resto adivina. Encuentren las 9 palabras de su color antes de que se acaben los turnos.</p>
+        ${htmlTurnosCoop(cfg.turnos, true)}` : ''}
+
+      <h3 class="subtitulo">Categorías <small id="cuenta"></small></h3>
+      ${htmlChipsCats(cfg.cats)}
+
+      <div class="opciones">
+        <label class="switch"><input type="checkbox" id="voz" ${cfg.voz ? 'checked' : ''}><span></span>
+          <span class="pc-switch-txt">🗣️ Pista en voz alta <small class="nota">(están todos juntos: el jefe la dice y no la escribe)</small></span></label>
+        <label class="switch"><input type="checkbox" id="sonido" ${app.sonido.activo ? 'checked' : ''}><span></span> Sonido</label>
+      </div>
+
       <button type="button" class="btn btn-primario btn-grande" id="online" style="--c:#2ee6d6">📡 Cada uno con su celular <small>(recomendado)</small></button>
-      <p class="ayuda centrado">Crea una sala; los jefes ven la clave en su celular y el resto toca las palabras en el suyo.</p>
+      <p class="ayuda centrado">Crea una sala; ${cfg.coop ? 'el jefe ve' : 'los jefes ven'} la clave en su celular y el resto toca las palabras en el suyo.</p>
 
       <h3 class="subtitulo">🖥️ Tablero compartido</h3>
-      <p class="ayuda">Una pantalla (tele, PC, tablet o celular) muestra el tablero a todos. Los jefes ven la clave en su
+      <p class="ayuda">Una pantalla (tele, PC, tablet o celular) muestra el tablero a todos. ${cfg.coop ? 'El jefe ve' : 'Los jefes ven'} la clave en su
         celular con el código de la partida (sin internet) o mirando esta pantalla a escondidas.</p>
       ${filaEquipo(0)}
-      ${filaEquipo(1)}
+      ${cfg.coop ? '' : filaEquipo(1)}
       <button type="button" class="btn btn-sec btn-grande" id="local">🖥️ Jugar en esta pantalla</button>
 
       <button type="button" class="btn btn-sec" data-ir="#/juego/${ID}/clave">🔑 Ver la clave (soy jefe de pistas)</button>
-
-      <div class="opciones">
-        <label class="switch"><input type="checkbox" id="sonido" ${app.sonido.activo ? 'checked' : ''}><span></span> Sonido</label>
-      </div>
     `, raiz => {
       const $ = s => raiz.querySelector(s);
       $('[data-reglas]').addEventListener('click', () => app.mostrarReglas(ID));
@@ -1087,12 +1317,33 @@
         pantallaConfig();
       }));
       $('#sonido').addEventListener('change', e => { app.sonido.activo = e.target.checked; });
+      const guardar = () => Store.set('pista.config', cfg);
+      const cuenta = () => { $('#cuenta').textContent = `· ${palabrasDe(mascaraDe(cfg.cats)).length} palabras`; };
+      cuenta();
+      raiz.querySelectorAll('[data-cat]').forEach(ch => ch.addEventListener('click', () => {
+        const ids = alternarCat(cfg.cats, ch.dataset.cat);
+        if (!ids) return;
+        cfg.cats = ids;
+        ch.classList.toggle('on', ids.includes(ch.dataset.cat));
+        guardar(); cuenta();
+      }));
+      $('#voz').addEventListener('change', e => { cfg.voz = e.target.checked; guardar(); });
+      raiz.querySelectorAll('[data-coop]').forEach(ch => ch.addEventListener('click', () => {
+        cfg.coop = ch.dataset.coop === '1';
+        guardar();
+        pantallaConfig();
+      }));
+      raiz.querySelectorAll('[data-turnos]').forEach(ch => ch.addEventListener('click', () => {
+        cfg.turnos = +ch.dataset.turnos;
+        guardar();
+        pantallaConfig();
+      }));
       if (pendiente) $('#continuar').addEventListener('click', () => { app.sonido.desbloquear(); abrirLocal(pendiente); });
       $('#local').addEventListener('click', () => {
         if (PALABRAS.length < 25) { alert('Faltan palabras en js/datos/pista-palabras.js'); return; }
         if (pendiente && !confirm('Se perderá el tablero a medias. ¿Empezar uno nuevo?')) return;
         app.sonido.desbloquear();
-        empezarLocal(app.equipo(elegidos[0]), app.equipo(elegidos[1]));
+        empezarLocal(app.equipo(elegidos[0]), cfg.coop ? null : app.equipo(elegidos[1]));
       });
       $('#online').addEventListener('click', () => {
         app.sonido.desbloquear();
@@ -1122,6 +1373,27 @@
       <li>Pueden plantarse cuando quieran después de adivinar al menos una.</li>
     </ol>
 
+    <h3>🤝 Modo cooperativo (desde 2 personas)</h3>
+    <p>Todos en un mismo equipo contra el tablero: uno es el <b>jefe de pistas</b> y el resto adivina. Su color es el que
+    tiene <b>9 palabras</b>; las <b>8</b> del otro color son <b>trampas</b>.</p>
+    <ul>
+      <li>Tienen un número limitado de turnos (😌 10, 🙂 8 o 😈 6) para encontrar sus 9 palabras.</li>
+      <li>⚪ Neutra: se acaba el turno. Trampa del otro color: se acaba el turno <b>y pierden uno extra</b>.</li>
+      <li>💣 La bomba o quedarse sin turnos: pierden.</li>
+    </ul>
+
+    <h3>🗣️ Pista en voz alta</h3>
+    <p>Si están todos en el mismo lugar, activen <b>«Pista en voz alta»</b>: el jefe dice la pista y nadie tiene que
+    escribirla; su equipo puede empezar a tocar palabras al tiro. (Sin el número anotado, la app no corta el turno
+    en «número + 1»: ese límite lo controlan ustedes.)</p>
+
+    <h3>🗂️ Categorías</h3>
+    <ul>
+      ${CATS.map(c => `<li>${c.icono} <b>${esc(c.nombre)}</b> — ${c.palabras.length} palabras</li>`).join('')}
+    </ul>
+    <p class="nota">Las palabras del tablero salen de las categorías elegidas. El código de 4 letras del tablero
+    ya incluye las categorías, así la clave en el celular del jefe siempre coincide.</p>
+
     <h3>🚫 Lo que el jefe NO puede hacer</h3>
     <ul>
       <li>Decir una palabra del tablero, ni una parte o derivado (si está «Gato», no vale «gatito»).</li>
@@ -1137,7 +1409,7 @@
       <li><b>Tablero compartido:</b> una pantalla muestra el tablero. Los jefes ven la clave en su celular con el código
         de la partida (<b>🔑 Ver la clave</b>, funciona sin internet) o con «Mostrar clave» mientras los demás miran para otro lado.</li>
     </ul>
-    <p class="nota">Ideal de 4 a 10 personas (al menos 2 por equipo).</p>`;
+    <p class="nota">Por equipos: ideal de 4 a 10 personas (al menos 2 por equipo). Cooperativo: desde 2.</p>`;
 
   App.registrarJuego({
     id: ID,
@@ -1145,7 +1417,7 @@
     icono: '🕵️',
     color: '#2ee6d6',
     descripcion: 'El jefe de pistas da una sola palabra y su equipo adivina cuáles son las suyas. ¡Cuidado con la bomba!',
-    jugadores: '4 a 10 · 2 equipos',
+    jugadores: '2 a 10 · equipos o coop',
     reglas: REGLAS,
     abrir(a) {
       app = a;

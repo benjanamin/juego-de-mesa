@@ -1,12 +1,13 @@
 // Cache para que la app funcione sin internet una vez instalada.
 // Estrategia "red primero": siempre intenta la versión nueva y usa la copia si no hay conexión.
-const CACHE = 'juegos-de-mesa-v11';
+const CACHE = 'juegos-de-mesa-v13';
 const ARCHIVOS = [
   './', './index.html', './css/estilos.css', './js/app.js',
   './js/datos/tabu-palabras.js', './js/juegos/tabu.js', './manifest.json', './icono.svg',
   './js/vendor/peerjs.min.js', './js/vendor/qrcode.js', './js/red.js', './js/voz.js', './js/juegos/tabu-online.js',
   './js/datos/talla-cartas.js', './js/juegos/talla.js',
-  './js/datos/pista-palabras.js', './js/juegos/pista-clave.js'
+  './js/datos/pista-palabras.js', './js/juegos/pista-clave.js',
+  './js/sala.js', './js/juegos/pinguinos.js', './js/datos/pituto-proyectos.js', './js/juegos/pituto.js'
 ];
 
 self.addEventListener('install', e => {
