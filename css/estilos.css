@@ -811,3 +811,31 @@ button.talla-resp:active { transform: scale(.98); }
 .pi-res li { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--sup); border-left: 5px solid var(--c); }
 .pi-res small { flex: 1; color: var(--suave); }
 .pi-res em { margin-left: auto; font-style: normal; font-weight: 800; white-space: nowrap; }
+
+/* ---------- ¡Se Quemó el Asado! ---------- */
+.sj-asado .btn-primario:not([style]), .sj-asado .seg button.on { background: #d63f25; }
+.as-info { display: flex; justify-content: space-around; color: var(--suave); }
+.as-info b { color: var(--texto); }
+.as-ultima { display: flex; align-items: center; justify-content: center; gap: 14px; min-height: 124px; padding: 10px 14px; border-radius: var(--radio); background: var(--sup); border: 2px solid var(--borde); font-weight: 700; animation: aparecer .25s ease-out; }
+.as-ultima p { margin: 0; }
+.as-ultima.ev-quemado { border-color: var(--tabu); background: color-mix(in srgb, var(--tabu) 25%, var(--sup)); }
+.as-ultima.ev-llena, .as-ultima.ev-salvado { border-color: var(--ok); }
+.as-carta { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; flex-shrink: 0; width: 62px; height: 78px; padding: 4px 2px; border-radius: 10px; color: #2b1710; background: hsl(var(--h) 75% 84%); border-bottom: 5px solid hsl(var(--h) 65% 45%); }
+.as-carta b { position: absolute; top: 2px; left: 6px; font-size: 1.05rem; font-weight: 900; }
+.as-carta i { font-style: normal; font-size: 1.6rem; line-height: 1.25; }
+.as-carta small { font-size: .62rem; font-weight: 700; white-space: nowrap; }
+.as-carta.grande { width: 84px; height: 102px; }
+.as-carta.grande i { font-size: 2.4rem; }
+.as-carta.grande b { font-size: 1.4rem; }
+.as-carta.grande small { font-size: .74rem; }
+.as-parrilla { padding: 10px 12px; border-radius: 14px; background: var(--sup); border: 2px solid transparent; border-left: 6px solid var(--c); }
+.as-parrilla.actual { border-color: var(--c); }
+.as-parrilla.quemado .as-rejilla { filter: grayscale(1) brightness(.55); }
+.as-parrilla.fuera, .as-parrilla.desconectado { opacity: .55; }
+.as-cab { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+.as-cab em { font-style: normal; font-size: .85rem; color: var(--pase); }
+.as-cab span { margin-left: auto; font-weight: 800; }
+.as-cab span small { color: var(--ok); }
+.as-rejilla { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 90px; padding: 6px; border-radius: 10px; background: repeating-linear-gradient(90deg, #0d0d1c 0 10px, #25253f 10px 13px); }
+.as-termo { border-radius: 999px; padding: 6px; text-align: center; font-weight: 800; border: 1px solid var(--borde); background: linear-gradient(90deg, #b8321c var(--r), var(--sup) var(--r)); }
+.as-trofeo { font-size: 3.4rem; }

@@ -26,6 +26,9 @@ App web para jugar en equipo desde el PC o el celular. Sin instalaciones ni depe
   Reglas inspiradas en *Penguin Airlines*.
 - **🏛️ Pitutolandia**: senadores que proponen proyectos absurdos, reparten pegas, coimean, chantajean y votan
   en secreto. 3 a 5 jugadores, cada uno con su celular. Reglas inspiradas en *Corruptia*.
+- **🔥 ¡Se Quemó el Asado!**: juego de tentar la suerte. Llena tu parrilla carta a carta y sirve antes de que
+  te salga una comida repetida. Pebre, carbón, rociador, quiltro y cuñado opinólogo. 2 a 8 jugadores, con un
+  solo celular (sin internet) o en sala.
 
 ## Cómo jugar
 - **En el PC:** abre `index.html` con doble clic.
@@ -62,9 +65,10 @@ js/juegos/tabu.js        Juego "No lo Digas"
 js/juegos/tabu-online.js "No lo Digas" con varios celulares (salas) + "Unirse a una sala"
 js/juegos/talla.js       Juego "Echa la Talla" (un celular y salas)
 js/juegos/pista-clave.js Juego "Pista Clave" (tablero compartido y salas)
-js/sala.js               Base común de salas para juegos nuevos (la usan los dos siguientes)
+js/sala.js               Base común de salas para juegos nuevos (la usan los tres siguientes)
 js/juegos/pinguinos.js   Juego "Pingüinos al Aire"
 js/juegos/pituto.js      Juego "Pitutolandia"
+js/juegos/asado.js       Juego "¡Se Quemó el Asado!" (un celular y salas)
 js/red.js                Conexión entre celulares (anfitrión / invitado)
 js/vendor/               PeerJS y generador de QR
 js/datos/tabu-palabras.js Banco de palabras (fácil de editar)
