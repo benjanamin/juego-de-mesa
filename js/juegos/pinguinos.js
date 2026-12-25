@@ -4,7 +4,8 @@
  *
  * Todo el vuelo (panel e instrucciones) sale de un CÓDIGO de 4 letras: el mismo código genera lo mismo
  * en cualquier aparato. Por eso se puede jugar sin internet: el panel en un aparato y, en otro, la
- * torre escribiendo el código.
+ * torre escribiendo el código. Si además hay internet, el panel le avisa a la torre cuándo despegó,
+ * cuándo pasar de instrucción y cuándo se equivocaron (ver ENLACE); si no hay, la torre avanza a mano.
  *
  * Rutas:  #/juego/pinguinos                → ajustes (y panel en un aparato)
  *         #/juego/pinguinos/sala           → crear sala (anfitrión)
@@ -27,6 +28,9 @@
     { nombre: 'Piloto', seg: 35, pasos: 5 },
     { nombre: 'Capitán', seg: 30, pasos: 5 }
   ];
+  const META_CARRERA = 3;     // carreras ganadas para llevarse la partida
+  const SEG_CARRERA = 240;    // tope de una carrera si nadie termina
+  const MODULOS_BASE = 9;     // módulos de un panel común
   const RONDAS_COOP = { 2: 4, 3: 6, 4: 4, 5: 5, 6: 6 };
   const RANGOS = [ // promedio de puntos por vuelo
     [7, '👑', 'Pingüinos Emperadores', 'Aterrizaje perfecto. Los pasajeros aplaudieron (y por una vez correspondía).'],
@@ -61,16 +65,21 @@
   // Módulos con piezas que se mueven: cada valor va de 0 a max-1
   const FICHAS = {
     perilla: [8], interruptores: [2, 2, 2], clavijas: [9, 9, 9],
-    palanca: [5], deslizadores: [5, 5], manivelas: [4, 4, 4]
+    palanca: [5], deslizadores: [5, 5], manivelas: [4, 4, 4],
+    radio: [10, 10, 10], pesca: [6, 6, 6], ventanillas: [2, 2, 2, 2, 2, 2, 2, 2, 2]
   };
+  const PADS = ['pinguinos', 'glifos', 'peces'];
   const COLOR_PAD = ['#ff5d73', '#3fa7ff', '#3ddc97', '#ffc145', '#b388ff', '#f4f4ff'];
   const PALABRAS_LETRAS = 'BVSZCKPTMNLR';
   const VOCALES = 'AEIOU';
 
-  let memo = { codigo: null, plan: null };
+  const memo = new Map();
   function planDe(codigo) {
-    if (memo.codigo !== codigo) memo = { codigo, plan: generar(codigo) };
-    return memo.plan;
+    if (!memo.has(codigo)) {
+      if (memo.size > 20) memo.clear();
+      memo.set(codigo, generar(codigo));
+    }
+    return memo.get(codigo);
   }
 
   function generar(codigo) {
@@ -98,7 +107,7 @@
     const inicial = {};
     Object.keys(FICHAS).forEach(m => { inicial[m] = valor(m); });
 
-    const pads = { pinguinos: parecidos(4, 4, 4), glifos: parecidos(4, 4, 4) };
+    const pads = { pinguinos: parecidos(4, 4, 4), glifos: parecidos(4, 4, 4), peces: parecidos(4, 4, 4) };
     const colores = Array.from({ length: 16 }, () => n(COLOR_PAD.length));
     const partida = 5 + [0, 1, 4, 5][n(4)]; // casilla del centro donde está el pingüino
 
@@ -120,12 +129,12 @@
 
     const actual = JSON.parse(JSON.stringify(inicial));
     const fichas = mezclar(Object.keys(FICHAS));
-    const botones = mezclar(['pinguinos', 'glifos']);
+    const botones = mezclar(PADS);
     const usados = {};
     const cartas = mezclar(tipos).map(tipo => {
       const c = { tipo, reloj: tipo === 'secuencia' || tipo === 'coordenadas' || tipo === 'palabra' || rnd() < 0.35 };
       if (tipo === 'boton') {
-        c.m = botones[0]; botones.reverse();
+        c.m = botones[0]; botones.push(botones.shift());
         do { c.i = n(9); } while (usados[c.m + c.i]);
         usados[c.m + c.i] = true;
       } else if (tipo === 'ficha') {
@@ -153,18 +162,22 @@
       return c;
     });
 
-    const modulos = Object.keys(FICHAS).concat('pinguinos', 'glifos', 'colores', nivel === 2 ? 'palabra' : []);
-    return { codigo, nivel, seg: NIVELES[nivel].seg, inicial, pads, colores, partida, teclas, cartas, orden: mezclar(modulos) };
+    // El panel lleva los módulos que se usan más otros de relleno; el resto queda para paneles repartidos
+    const usa = [...new Set(cartas.map(c => c.m))];
+    const relleno = mezclar(Object.keys(FICHAS).concat(PADS, 'colores', nivel === 2 ? 'palabra' : []).filter(m => !usa.includes(m)));
+    const orden = mezclar(usa.concat(relleno.splice(0, MODULOS_BASE - usa.length)));
+    return { codigo, nivel, seg: NIVELES[nivel].seg, inicial, pads, colores, partida, teclas, cartas, orden, extra: relleno };
   }
 
   // =====================================================================
   //  MOTOR
   // =====================================================================
-  const CONFIG_DEF = { nivel: 0, modo: 'coop', equipos: 2, personas: 2 };
+  const CONFIG_DEF = { nivel: 0, modo: 'coop', panel: 'repartido', equipos: 2, personas: 2 };
   function cargarConfig() {
     const c = Object.assign({}, CONFIG_DEF, Store.get('pinguinos.config', {}));
     if (!NIVELES[c.nivel]) c.nivel = 0;
-    if (!['coop', 'equipos'].includes(c.modo)) c.modo = 'coop';
+    if (!['coop', 'equipos', 'carrera'].includes(c.modo)) c.modo = 'coop';
+    if (!['repartido', 'comun'].includes(c.panel)) c.panel = 'repartido';
     c.equipos = Math.min(4, Math.max(2, c.equipos | 0));
     c.personas = Math.min(6, Math.max(2, c.personas | 0));
     return c;
@@ -173,6 +186,67 @@
   function evento(s, tipo) { s.evento = { n: ((s.evento || {}).n || 0) + 1, tipo }; }
   const deEquipo = (s, e) => s.jugadores.filter(j => j.conectado && (s.cfg.modo === 'coop' || j.eq === e));
   const jug = (s, k) => s.jugadores.find(j => j.k === k);
+
+  const esCarrera = s => s.cfg.modo === 'carrera';
+
+  // ---------- Carrera: todos los equipos vuelan a la vez ----------
+  // Cada equipo tiene su "pista" con lo propio de su vuelo. enPista arma un estado como si solo volara
+  // ese equipo, para usar el mismo motor, y después guarda lo que cambió.
+  const DE_PISTA = ['vuelo', 'torre', 'evento', 'codigoVuelo'];
+  const estadoPista = (s, e) => Object.assign({}, s, s.pistas[e], { turno: e });
+  function enPista(s, e, fn) {
+    const t = estadoPista(s, e);
+    const res = fn(t);
+    DE_PISTA.forEach(c => { s.pistas[e][c] = t[c]; });
+    return res;
+  }
+  const equipoListo = (s, e) => deEquipo(s, e).length >= 2;
+
+  function largarCarrera(s, ahora) {
+    const listos = s.equipos.map((_, e) => equipoListo(s, e));
+    if (listos.filter(Boolean).length < 2) return false;
+    s.fin = ahora + SEG_CARRERA * 1000;
+    s.pistas.forEach((p, e) => {
+      p.fuera = !listos[e];
+      if (p.fuera) return;
+      if (!(jug(s, p.torre) || {}).conectado) p.torre = deEquipo(s, e)[0].k;
+      enPista(s, e, t => despegar(t, ahora));
+    });
+    s.fase = 'vuelo';
+    return true;
+  }
+
+  /** Gana quien completó todo; si se acabó el tiempo, quien llevaba más instrucciones. */
+  function cerrarCarrera(s) {
+    const cartas = s.pistas.map(p => (p.fuera ? -1 : p.vuelo.carta));
+    const max = Math.max(...cartas);
+    const ganadores = max > 0 ? cartas.map((c, e) => (c === max ? e : -1)).filter(e => e >= 0) : [];
+    ganadores.forEach(e => { s.equipos[e].puntos++; });
+    s.pistas.forEach((p, e) => { if (!p.fuera) s.equipos[e].vuelos++; });
+    s.resultado = { motivo: max >= CARTAS ? 'completo' : 'tiempo', cartas, ganadores };
+    s.evento = { n: Math.max(...s.pistas.map(p => p.evento.n), s.evento.n) + 1, tipo: 'aterrizaje' };
+    s.pistas = null; s.fin = null;
+    s.fase = 'resumen';
+  }
+
+  // ---------- Panel repartido ----------
+  /** Asigna cada módulo a alguien de la cabina: { modulo: asiento }. Los que se van a usar se reparten primero. */
+  function repartir(s, plan) {
+    const cabina = App.util.barajar(deEquipo(s, s.turno).filter(j => j.k !== s.torre));
+    if (s.cfg.panel !== 'repartido' || cabina.length < 2) return null;
+    const usa = [...new Set(plan.cartas.map(c => c.m))];
+    const otros = plan.orden.filter(m => !usa.includes(m)).concat(plan.extra);
+    const mods = App.util.barajar(usa).concat(otros).slice(0, Math.max(MODULOS_BASE, cabina.length * 4));
+    const dueno = {};
+    mods.forEach((m, i) => { dueno[m] = cabina[i % cabina.length].k; });
+    return dueno;
+  }
+  const modulosDe = s => (s.vuelo.dueno ? Object.keys(s.vuelo.dueno) : planDe(s.codigoVuelo).orden);
+  /** Si el dueño de un módulo se desconecta, lo puede usar cualquiera de su cabina. */
+  const esSuyo = (s, j, m) => {
+    const d = s.vuelo.dueno;
+    return !d || !j || (m in d && (d[m] === j.k || !(jug(s, d[m]) || {}).conectado));
+  };
 
   function equiposDe(cfg) {
     if (cfg.modo === 'coop') return [{ id: 'pinguinos:coop', nombre: 'La tripulación', color: '#3fa7ff', puntos: 0, vuelos: 0 }];
@@ -187,7 +261,7 @@
   }
 
   function empezar(s) {
-    s.ronda = 1; s.turno = 0;
+    s.ronda = 1; s.turno = 0; s.pistas = null;
     s.equipos.forEach(e => { e.puntos = 0; e.vuelos = 0; });
     if (s.cfg.modo === 'coop') {
       const n = s.jugadores.length ? deEquipo(s, 0).length : s.cfg.personas;
@@ -198,6 +272,16 @@
 
   /** Deja listo el próximo vuelo: elige a la torre y genera un código. */
   function preparar(s) {
+    if (esCarrera(s)) {
+      s.resultado = null; s.fin = null;
+      s.fase = 'previa';
+      evento(s, 'previa');
+      s.pistas = s.equipos.map((e, i) => {
+        const g = deEquipo(s, i);
+        return { codigoVuelo: codigoVuelo(s.cfg.nivel), torre: g.length ? g[e.vuelos % g.length].k : null, vuelo: null, fuera: false, evento: Object.assign({}, s.evento) };
+      });
+      return;
+    }
     const e = s.equipos[s.turno];
     const gente = deEquipo(s, s.turno);
     s.torre = gente.length ? gente[e.vuelos % gente.length].k : null;
@@ -209,7 +293,7 @@
 
   function despegar(s, ahora) {
     const plan = planDe(s.codigoVuelo);
-    s.vuelo = { carta: 0, errores: 0, fichas: 0, est: JSON.parse(JSON.stringify(plan.inicial)), sec: [], txt: '', hielo: {}, desde: 0 };
+    s.vuelo = { carta: 0, errores: 0, fichas: 0, est: JSON.parse(JSON.stringify(plan.inicial)), sec: [], txt: '', hielo: {}, desde: 0, dueno: repartir(s, plan) };
     s.fin = ahora + plan.seg * 1000;
     s.fase = 'vuelo';
     evento(s, 'despegue');
@@ -228,6 +312,12 @@
   }
 
   function siguiente(s) {
+    if (esCarrera(s)) {
+      if (s.equipos.some(e => e.puntos >= META_CARRERA)) { s.fase = 'final'; evento(s, 'final'); return; }
+      s.ronda++;
+      preparar(s);
+      return;
+    }
     s.turno++;
     if (s.turno >= s.equipos.length) {
       s.turno = 0;
@@ -244,7 +334,8 @@
     v.carta++;
     v.sec = []; v.txt = '';
     v.desde = ahora + GRACIA;
-    if (v.carta >= CARTAS) terminar(s, 'completo'); else evento(s, 'bien');
+    if (v.carta < CARTAS || esCarrera(s)) evento(s, 'bien'); // la carrera la cierra accion()
+    else terminar(s, 'completo');
   }
 
   function fallo(s, m, ahora) {
@@ -252,8 +343,9 @@
     v.errores++;
     v.sec = []; v.txt = '';
     v.desde = ahora + GRACIA;
-    if (v.errores >= 2) return terminar(s, 'errores');
-    v.hielo[m] = HIELO;
+    if (v.errores >= 2 && !esCarrera(s)) return terminar(s, 'errores');
+    // En carrera no se cae nadie, pero cada error congela más: así no conviene adivinar
+    v.hielo[m] = Math.min(20, HIELO + 3 * (v.errores - 1));
     evento(s, 'mal');
   }
 
@@ -262,7 +354,7 @@
     const plan = planDe(s.codigoVuelo);
     const carta = plan.cartas[v.carta];
     const m = a.m, i = Number(a.i), val = Number(a.v);
-    if (m !== 'ok' && !plan.orden.includes(m)) return false;
+    if (m !== 'ok' && !modulosDe(s).includes(m)) return false;
     if (v.hielo[m] > 0) { v.hielo[m]--; return true; }
 
     if (FICHAS[m]) {
@@ -273,7 +365,7 @@
       return true;
     }
     if (ahora < v.desde) return false;
-    if (m === 'pinguinos' || m === 'glifos') {
+    if (PADS.includes(m)) {
       if (!plan.pads[m][i]) return false;
       if (carta.tipo === 'boton' && carta.m === m && carta.i === i) cartaLista(s, ahora); else fallo(s, m, ahora);
       return true;
@@ -293,12 +385,24 @@
       : carta.casillas ? String(v.sec) === String(carta.casillas)
         : carta.palabra ? v.txt === carta.palabra : false;
     if (bien) cartaLista(s, ahora);
-    else fallo(s, plan.orden[Math.floor(Math.random() * plan.orden.length)], ahora); // al azar: no delata el módulo correcto
+    else fallo(s, App.util.barajar(modulosDe(s))[0], ahora); // al azar: no delata el módulo correcto
     return true;
   }
 
   function accion(s, j, a, ctx) {
     const ahora = Date.now();
+    if (esCarrera(s) && s.fase !== 'sala') {
+      if (a.a === 'despegar') return s.fase === 'previa' && ctx.host && largarCarrera(s, ahora);
+      if (a.a === 'siguiente') { if (s.fase !== 'resumen' || !ctx.host) return false; siguiente(s); return true; }
+      if (!['torre', 'tocar', 'borrar'].includes(a.a) || !j || !s.pistas || s.pistas[j.eq].fuera) return false;
+      const ok = enPista(s, j.eq, t => accionVuelo(t, j, a, ctx, ahora));
+      if (s.fase === 'vuelo' && s.pistas[j.eq].vuelo.carta >= CARTAS) cerrarCarrera(s);
+      return ok;
+    }
+    return accionVuelo(s, j, a, ctx, ahora);
+  }
+
+  function accionVuelo(s, j, a, ctx, ahora) {
     const enTurno = ctx.local || (j && (s.cfg.modo === 'coop' || j.eq === s.turno));
     const mando = ctx.host || enTurno;
     switch (a.a) {
@@ -325,10 +429,12 @@
         return true;
       case 'tocar':
         if (s.fase !== 'vuelo' || !enTurno || (!ctx.local && j.k === s.torre)) return false;
+        if (!ctx.local && !(a.m === 'ok' ? modulosDe(s).some(m => esSuyo(s, j, m)) : esSuyo(s, j, a.m))) return false;
         return tocar(s, a, ahora);
       case 'borrar':
         if (s.fase !== 'vuelo' || !enTurno || (!ctx.local && j.k === s.torre)) return false;
-        s.vuelo.sec = []; s.vuelo.txt = '';
+        if (!ctx.local && !esSuyo(s, j, a.m)) return false;
+        if (a.m === 'palabra') s.vuelo.txt = ''; else s.vuelo.sec = [];
         return true;
       case 'siguiente':
         if (s.fase !== 'resumen' || !mando) return false;
@@ -341,6 +447,7 @@
   /** Reloj: si se acaba y quedan fichas de tiempo, se gasta una sola. */
   function tick(s, ahora) {
     if (s.fase !== 'vuelo' || ahora < s.fin) return false;
+    if (esCarrera(s)) { cerrarCarrera(s); return true; }
     if (s.vuelo.fichas > 0) {
       s.vuelo.fichas--;
       s.fin = ahora + planDe(s.codigoVuelo).seg * 1000;
@@ -350,6 +457,24 @@
   }
 
   function vista(s, j, ctx) {
+    if (!esCarrera(s) || s.fase === 'sala' || !j) return vistaVuelo(s, j, ctx);
+    if (!s.pistas) {
+      const v = vistaVuelo(Object.assign({}, s, { turno: j.eq }), j, ctx);
+      if (s.fase === 'resumen' && !s.resultado.ganadores.includes(j.eq)) v.evento = { n: s.evento.n, tipo: 'caida' };
+      return v;
+    }
+    const t = estadoPista(s, j.eq);
+    const v = vistaVuelo(t, j, ctx);
+    v.evento = t.evento;
+    v.fuera = t.fuera;
+    v.listos = s.equipos.map((_, e) => equipoListo(s, e));
+    v.progreso = s.pistas.map(p => (p.fuera || !p.vuelo ? null : p.vuelo.carta));
+    v.torres = s.pistas.map(p => (jug(s, p.torre) || {}).nombre || '');
+    if (s.fase === 'vuelo') { v.restante = s.fin - Date.now(); v.seg = SEG_CARRERA; }
+    return v;
+  }
+
+  function vistaVuelo(s, j, ctx) {
     const enTurno = !!j && (s.cfg.modo === 'coop' || j.eq === s.turno);
     const rol = ctx.local ? 'cabina' : !enTurno ? 'publico' : j.k === s.torre ? 'torre' : 'cabina';
     const v = {
@@ -360,15 +485,18 @@
     };
     // El código permite ver las instrucciones: a la cabina de una sala no se le manda
     if (ctx.local) v.codigoVuelo = s.codigoVuelo;
-    if (s.fase === 'vuelo') {
+    if (s.fase === 'vuelo' && s.vuelo) {
       const plan = planDe(s.codigoVuelo);
       v.vuelo = { carta: s.vuelo.carta, errores: s.vuelo.errores, fichas: s.vuelo.fichas };
       v.restante = s.fin - Date.now();
       v.seg = plan.seg;
       if (rol !== 'torre') {
+        const todos = modulosDe(s);
+        const mios = rol === 'cabina' && !ctx.local ? todos.filter(m => esSuyo(s, j, m)) : todos;
+        if (mios.length < todos.length) v.reparto = { mios: mios.length, total: todos.length };
         v.panel = {
-          orden: plan.orden, pads: plan.pads, colores: plan.colores, partida: plan.partida, teclas: plan.teclas, nivel: plan.nivel,
-          est: s.vuelo.est, sec: s.vuelo.sec, txt: s.vuelo.txt, hielo: s.vuelo.hielo
+          orden: mios, pads: plan.pads, colores: plan.colores, partida: plan.partida, teclas: plan.teclas, nivel: plan.nivel,
+          est: Object.assign({}, plan.inicial, s.vuelo.est), sec: s.vuelo.sec, txt: s.vuelo.txt, hielo: s.vuelo.hielo
         };
       }
       if (rol !== 'cabina') {
@@ -415,6 +543,17 @@
     return `<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${F}${D}${A}</svg>`;
   }
 
+  /** Pez con tres rasgos: [cola, dibujo, encima] */
+  function svgPez([cola, dibujo, encima]) {
+    const C = ['<path d="M45 38 L60 25 V51Z"/>', '<path d="M45 38 L61 22 L54 37 L61 54Z"/>', '<circle cx="52" cy="38" r="9"/>', '<path d="M44 34 h15 v-6 h-4 v20 h4 v-6 h-15Z"/>'][cola];
+    const D = ['', '<path d="M24 25 V51 M32 24 V52 M40 27 V49"/>', '<path d="M27 32 h.1 M36 33 h.1 M30 42 h.1 M39 43 h.1" stroke-width="6"/>', '<path d="M21 38 H46"/>'][dibujo];
+    const E = ['', '<path d="M20 25 L28 8 L38 24Z" fill="#a3162a"/>', '<path d="M22 24 Q30 10 38 24" fill="none" stroke="#a3162a" stroke-width="4"/>', '<path d="M22 26 V13 L28 20 L31 10 L35 20 L41 13 V26Z" fill="#ffc145"/>'][encima];
+    return `<svg viewBox="0 0 64 64" aria-hidden="true">${E}<g fill="#e0661a">${C}<ellipse cx="28" cy="38" rx="21" ry="15"/></g>
+      <g fill="none" stroke="#4a1d06" stroke-width="3" stroke-linecap="round">${D}</g><circle cx="15" cy="34" r="4" fill="#fff"/><circle cx="14" cy="34" r="2" fill="#16162e"/></svg>`;
+  }
+  const DIBUJOS = { pinguinos: svgPinguino, glifos: svgGlifo, peces: svgPez };
+
+  const ICONOS_PESCA = ['🐟', '🦐', '🦑', '🐙', '🦀', '🐡'];
   const ICONOS_PERILLA = ['🐟', '❄️', '⭐', '🌙', '🦀', '🔥', '🌵', '⚓'];
   const COLOR_PIEZA = ['#ff5d73', '#3fa7ff', '#f4f4ff'];
 
@@ -458,6 +597,15 @@
           b('pg-manivela', k, (e[k] + 1) % 4, `<i style="background:${c};transform:rotate(${e[k] * 90}deg)"></i>`, '', 'Manivela ' + ['roja', 'azul', 'blanca'][k])).join('')}</div>`;
       case 'pinguinos':
         return `<div class="pg-pad">${p.pads.pinguinos.map((d, i) => b('pg-tecla', i, 0, svgPinguino(d), '', 'Pingüino')).join('')}</div>`;
+      case 'peces':
+        return `<div class="pg-pad">${p.pads.peces.map((d, i) => b('pg-tecla pg-pez', i, 0, svgPez(d), '', 'Pez')).join('')}</div>`;
+      case 'radio':
+        return `<div class="pg-fila pg-radio">${e.map((d, k) => `<div class="pg-col">${b('pg-flecha', k, (d + 1) % 10, '▲', '', 'Subir número')}<strong>${d}</strong>${
+          b('pg-flecha', k, (d + 9) % 10, '▼', '', 'Bajar número')}</div>`).join('')}</div><small>📻 radio</small>`;
+      case 'pesca':
+        return `<div class="pg-pesca">${e.map((d, k) => b('pg-rodillo', k, (d + 1) % 6, ICONOS_PESCA[d], '', 'Cambiar animal')).join('')}</div><small>🎣 toca para cambiar</small>`;
+      case 'ventanillas':
+        return `<div class="pg-ventanas">${e.map((d, k) => b('pg-ventana' + (d ? ' on' : ''), k, d ? 0 : 1, '', '', 'Ventanilla')).join('')}</div>`;
       case 'glifos':
         return `<div class="pg-pad">${p.pads.glifos.map((d, i) => b('pg-tecla pg-glifo', i, 0, svgGlifo(d), '', 'Símbolo')).join('')}</div>`;
       case 'colores': {
@@ -465,20 +613,20 @@
         return `<div class="pg-colores ${coord ? 'coord' : ''}">${coord ? '<b></b><b>A</b><b>B</b><b>C</b><b>D</b>' : ''}${p.colores.map((c, i) =>
           (coord && i % 4 === 0 ? `<b>${i / 4 + 1}</b>` : '') + b('pg-luz', i, 0, i === p.partida ? '🐧' : '', `background:${COLOR_PAD[c]}`, 'Luz')).join('')}</div>
           <div class="pg-buffer">${p.sec.length ? p.sec.map(i => `<i style="background:${COLOR_PAD[p.colores[i]]}"></i>`).join('') : '<small>secuencia</small>'}
-            <button type="button" data-acc="borrar" aria-label="Borrar secuencia">⌫</button></div>`;
+            <button type="button" data-acc="borrar" data-m="colores" aria-label="Borrar secuencia">⌫</button></div>`;
       }
       case 'palabra':
         return `<div class="pg-pad">${p.teclas.map((l, i) => b('pg-letra', i, 0, l, '', l)).join('')}</div>
-          <div class="pg-buffer"><strong>${esc(p.txt) || '<small>palabra</small>'}</strong><button type="button" data-acc="borrar" aria-label="Borrar palabra">⌫</button></div>`;
+          <div class="pg-buffer"><strong>${esc(p.txt) || '<small>palabra</small>'}</strong><button type="button" data-acc="borrar" data-m="palabra" aria-label="Borrar palabra">⌫</button></div>`;
     }
     return '';
   }
 
   /** La instrucción que ve la torre. */
-  function htmlCarta(c, num) {
+  function htmlCarta(c, num, carrera) {
     let cuerpo, ayuda;
     if (c.tipo === 'boton') {
-      cuerpo = `<div class="pg-boton-carta ${c.m === 'glifos' ? 'pg-glifo' : ''}">${c.m === 'glifos' ? svgGlifo(c.dibujo) : svgPinguino(c.dibujo)}</div>`;
+      cuerpo = `<div class="pg-boton-carta ${c.m === 'glifos' ? 'pg-glifo' : ''}">${DIBUJOS[c.m](c.dibujo)}</div>`;
       ayuda = '👆 Que <b>aprieten este botón</b>. Ojo: hay varios parecidos.';
     } else if (c.tipo === 'ficha') {
       cuerpo = `<div class="pg-lamina">${htmlModulo(c.m, { est: { [c.m]: c.meta } }, false)}</div>`;
@@ -494,8 +642,149 @@
       ayuda = '🔤 Lee la palabra <b>sin deletrearla</b>. Que la escriban y aprieten <b>OK</b>.';
     }
     return `<div class="pg-carta">
-      <div class="pg-carta-top"><b>Instrucción ${num + 1} de ${CARTAS}</b>${c.reloj ? '<span title="Al completarla ganan una ficha de tiempo">⏳ +1</span>' : ''}</div>
+      <div class="pg-carta-top"><b>Instrucción ${num + 1} de ${CARTAS}</b>${c.reloj && !carrera ? '<span title="Al completarla ganan una ficha de tiempo">⏳ +1</span>' : ''}</div>
       ${cuerpo}<p>${ayuda}</p></div>`;
+  }
+
+  /** Lo último que pasó en el vuelo, para que la torre no quede perdida. */
+  function htmlAviso(tipo, carrera) {
+    if (tipo === 'mal') return '<p class="aviso"><span>❌ <b>¡Se equivocaron!</b> Sigue siendo esta instrucción, y la secuencia o palabra parte de cero. ' + (carrera ? 'Cada error congela más.' : 'Otro error y se acaba el vuelo.') + '</span></p>';
+    if (tipo === 'ficha') return '<p class="aviso">⏳ Se gastó una ficha: el reloj partió de nuevo.</p>';
+    return '';
+  }
+
+  function pintarReloj(raiz, fin, total, suena) {
+    const r = raiz.querySelector('[data-reloj]');
+    if (!r || fin == null) return;
+    const ms = Math.max(0, fin - Date.now());
+    const seg = Math.ceil(ms / 1000);
+    raiz.querySelector('[data-barra]').style.width = Math.min(100, ms / (total * 10)) + '%';
+    if (r.textContent === String(seg)) return;
+    r.textContent = seg;
+    r.classList.toggle('pg-apurado', seg <= 10);
+    if (seg <= 5 && seg > 0 && suena) App.sonido.tick();
+  }
+
+  function sonar(tipo, app) {
+    if (tipo === 'bien' || tipo === 'despegue') app.sonido.ok();
+    if (tipo === 'mal') { app.sonido.error(); vibrar([120, 60, 120]); }
+    if (tipo === 'ficha') app.sonido.pase();
+    if (tipo === 'caida') { app.sonido.fin(); vibrar(300); }
+    if (tipo === 'aterrizaje' || tipo === 'final') app.sonido.victoria();
+  }
+
+  // =====================================================================
+  //  ENLACE entre el panel de un solo aparato y el celular de la torre
+  // =====================================================================
+  const canal = codigo => 'pg-' + codigo;
+
+  /** Lado del panel: un canal por vuelo, con el mismo código que escribe la torre. */
+  function abrirEnlace(codigo) {
+    const torres = new Set();
+    let cerrado = false, clave = null, msg = null;
+    const red = App.red.anfitrion(canal(codigo), {
+      alEntrar(id) { torres.add(id); mandar(id); if (!cerrado) sala.pintar(); },
+      alSalir(id) { torres.delete(id); if (!cerrado) sala.pintar(); }
+    });
+    function mandar(id) {
+      if (msg) red.enviarA(id, Object.assign({}, msg, { restante: msg.fin == null ? null : msg.fin - Date.now() }));
+    }
+    return {
+      codigo,
+      torres: () => torres.size,
+      estado(v) {
+        const nueva = [v.fase, (v.evento || {}).n].join();
+        if (nueva === clave) return; // mover piezas no cambia nada para la torre
+        clave = nueva;
+        msg = {
+          t: 'torre', fase: v.fase, evento: v.evento, fin: v.fase === 'vuelo' ? v.fin : null, seg: v.seg,
+          vuelo: v.vuelo || null, resultado: v.resultado
+        };
+        torres.forEach(mandar);
+      },
+      /** Empezó otro vuelo: se avisa el código nuevo y se cierra cuando el mensaje ya salió. */
+      despedir(sig) {
+        cerrado = true;
+        msg = { t: 'torre', sig };
+        torres.forEach(mandar);
+        setTimeout(() => red.cerrar(), 3000);
+      },
+      cerrar() { cerrado = true; red.cerrar(); }
+    };
+  }
+
+  function enlazar(v, ses) {
+    if (!v.local || !v.codigoVuelo || !App.red.disponible()) return;
+    if (!ses.red || ses.red.codigo !== v.codigoVuelo) {
+      if (ses.red) ses.red.despedir(v.codigoVuelo);
+      ses.red = abrirEnlace(v.codigoVuelo); // la sala lo cierra al salir
+    }
+    ses.red.estado(v);
+  }
+
+  // =====================================================================
+  //  ARRASTRAR piezas (además de tocarlas)
+  // =====================================================================
+  const ARRASTRA = ['perilla', 'palanca', 'deslizadores', 'clavijas', 'interruptores', 'manivelas'];
+  const conArrastre = new WeakSet();
+
+  function activarArrastre(raiz, ses) {
+    if (conArrastre.has(raiz)) return;
+    conArrastre.add(raiz);
+    let d = null, recien = 0;
+    const centro = el => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+
+    /** Valor que corresponde a la posición del dedo. El módulo se redibuja al moverse: se busca de nuevo cada vez. */
+    function valorEn(x, y) {
+      if (d.m === 'interruptores') return y < d.y - 10 ? 1 : y > d.y + 10 ? 0 : null;
+      if (Math.hypot(x - d.x, y - d.y) < 8) return null;
+      if (d.m === 'manivelas') return (Math.round(Math.atan2(x - d.c[0], d.c[1] - y) / (Math.PI / 2)) + 4) % 4;
+      let mejor = null, dist = Infinity;
+      raiz.querySelectorAll(`button.pg-b[data-m="${d.m}"]`).forEach(b => {
+        if (d.m !== 'clavijas' && Number(b.dataset.i) !== d.i) return;
+        const [cx, cy] = centro(b);
+        const l = Math.hypot(x - cx, y - cy);
+        if (l < dist) { dist = l; mejor = Number(b.dataset.v); }
+      });
+      return mejor;
+    }
+
+    raiz.addEventListener('pointerdown', e => {
+      const b = e.target.closest('button.pg-b');
+      if (d || !b || !ARRASTRA.includes(b.dataset.m)) return;
+      const m = b.dataset.m;
+      const est = ses.v.panel.est[m];
+      const i = m === 'clavijas' ? est.indexOf(Number(b.dataset.v)) : Number(b.dataset.i);
+      if (i < 0) return; // hoyo vacío: no hay pieza que arrastrar
+      d = { id: e.pointerId, m, i, x: e.clientX, y: e.clientY, c: centro(b), ultimo: est[i], movio: false };
+    });
+    raiz.addEventListener('pointermove', e => {
+      if (!d || e.pointerId !== d.id) return;
+      if (!ses.v.panel || ses.v.panel.hielo[d.m] > 0) { d = null; return; }
+      const v = valorEn(e.clientX, e.clientY);
+      if (v == null || v === d.ultimo) return;
+      if (!d.movio) { d.movio = true; raiz.setPointerCapture(e.pointerId); }
+      d.ultimo = v;
+      // Se mueve al tiro en esta pantalla, sin esperar la respuesta del anfitrión
+      const est = ses.v.panel.est[d.m].slice();
+      const otra = d.m === 'clavijas' ? est.indexOf(v) : -1;
+      if (otra >= 0) est[otra] = est[d.i];
+      est[d.i] = v;
+      ses.v.panel.est = Object.assign({}, ses.v.panel.est, { [d.m]: est });
+      sala.pintar();
+      sala.hacer({ a: 'tocar', m: d.m, i: d.i, v });
+    });
+    const soltar = e => {
+      if (!d || e.pointerId !== d.id) return;
+      if (d.movio) recien = Date.now();
+      d = null;
+    };
+    document.addEventListener('pointerup', soltar);
+    document.addEventListener('pointercancel', soltar);
+    // El clic que algunos navegadores mandan al soltar no debe contar como otro toque
+    raiz.addEventListener('click', e => {
+      if (Date.now() - recien < 60 && e.target.closest('.pg-mod')) e.stopImmediatePropagation();
+    }, true);
   }
 
   // =====================================================================
@@ -503,9 +792,47 @@
   // =====================================================================
   const htmlMarcador = v => `<div class="mini-marcador">${v.equipos.map((e, i) => `
     <div class="mm-item ${i === v.turno && v.fase !== 'final' ? 'actual' : ''}" style="--c:${e.color}"><span>${esc(e.nombre)}</span><b>${e.puntos}</b></div>`).join('')}</div>`;
-  const htmlRonda = v => `<div class="ronda-tag">${v.cfg.modo === 'coop' ? `Vuelo ${v.ronda} de ${v.rondas}` : `Ronda ${v.ronda} · a ${META} puntos`} · ${NIVELES[v.cfg.nivel].nombre}</div>`;
+  const htmlRonda = v => `<div class="ronda-tag">${v.cfg.modo === 'coop' ? `Vuelo ${v.ronda} de ${v.rondas}` : v.cfg.modo === 'carrera' ? `Carrera ${v.ronda} · a ${META_CARRERA} ganadas` : `Ronda ${v.ronda} · a ${META} puntos`} · ${NIVELES[v.cfg.nivel].nombre}</div>`;
 
-  function htmlPrevia(v) {
+  const htmlRol = v => (v.rol === 'torre'
+    ? '🗼 <b>¡Eres la torre de control!</b><br>Vas a ver las instrucciones. Descríbelas con palabras, sin mostrar tu pantalla.'
+    : `🐧 <b>Estás en la cabina.</b><br>${v.cfg.panel === 'repartido' && v.gente > 2
+      ? `El panel se reparte: verás <b>solo tus módulos</b>. Escucha a <b>${esc(v.torreNombre)}</b> y actúa cuando te toque a ti.`
+      : `Vas a ver el panel. Escucha a <b>${esc(v.torreNombre)}</b> y mueve los controles.`}`);
+
+  function htmlPreviaCarrera(v) {
+    const e = v.equipos[v.turno];
+    const listos = v.listos.filter(Boolean).length;
+    return `<div data-z="previa" class="sj-zona">${htmlRonda(v)}
+      <div class="turno-de" style="--c:${e.color}"><small>Tu equipo</small><strong>${esc(e.nombre)}</strong></div>
+      ${v.gente < 2 ? '<p class="aviso">Tu equipo necesita al menos 2 personas conectadas para correr.</p>'
+        : `<div class="rol-caja ${v.rol === 'torre' ? 'rol-describe' : ''}">${htmlRol(v)}</div>
+           <button type="button" class="btn btn-sec btn-chico centrar" data-acc="torre">🔁 Que otra persona sea la torre</button>`}
+      <p class="ayuda centrado">🏁 Despegan todos a la vez. <b>Gana el primer equipo que complete las ${CARTAS} instrucciones.</b></p>
+      <ul class="pg-parrilla">${v.equipos.map((x, i) => `<li style="--c:${x.color}"><b>${esc(x.nombre)}</b><span>${v.listos[i] ? '🗼 ' + esc(v.torres[i]) : 'no corre: falta gente'}</span></li>`).join('')}</ul>
+      ${v.esHost ? `<button type="button" class="btn btn-primario btn-gigante" data-acc="despegar" ${listos < 2 ? 'disabled' : ''}>🏁 ¡Despegan todos!</button>`
+        : `<p class="ayuda centrado">⏳ ${esc(v.anfitrion)} da la partida…</p>`}
+      ${htmlMarcador(v)}</div>`;
+  }
+
+  const htmlProgreso = (v, cartas) => `<div class="pg-carrera">${v.equipos.map((e, i) => (cartas[i] == null || cartas[i] < 0 ? '' : `
+    <div style="--c:${e.color}" title="${esc(e.nombre)}"><i style="width:${cartas[i] / CARTAS * 100}%"></i><span>${i === v.eq ? '👉 ' : ''}${esc(e.nombre)}</span><b>${cartas[i]}/${CARTAS}</b></div>`)).join('')}</div>`;
+
+  function htmlResumenCarrera(v) {
+    const r = v.resultado;
+    const gano = r.ganadores.includes(v.eq);
+    const nombres = r.ganadores.map(i => esc(v.equipos[i].nombre)).join(' y ');
+    const color = v.equipos[r.ganadores.length ? r.ganadores[0] : v.turno].color;
+    return `<div data-z="resumen" class="sj-zona">${htmlRonda(v)}
+      <div class="turno-de" style="--c:${color}"><div class="overlay-emoji">${!r.ganadores.length ? '⏰' : gano ? '🏆' : '🥈'}</div>
+        <strong>${!r.ganadores.length ? 'No ganó nadie' : r.ganadores.length > 1 ? 'Empate: ' + nombres : '¡Ganó ' + nombres + '!'}</strong>
+        <p>${r.motivo === 'completo' ? 'Aterrizó primero.' : 'Se acabó el tiempo: cuenta quien llevaba más instrucciones.'}</p></div>
+      ${htmlProgreso(v, r.cartas)}<h3 class="subtitulo">Carreras ganadas</h3>${htmlMarcador(v)}
+      ${v.esHost ? '<button type="button" class="btn btn-primario btn-grande" data-acc="siguiente">Siguiente ▶</button>' : `<p class="ayuda centrado">⏳ Esperando a ${esc(v.anfitrion)}…</p>`}</div>`;
+  }
+
+  function htmlPrevia(v, ses) {
+    if (v.cfg.modo === 'carrera') return htmlPreviaCarrera(v);
     const e = v.equipos[v.turno];
     let cuerpo;
     if (v.local) {
@@ -515,17 +842,17 @@
           <small>Código para la torre de control</small>
           <div class="codigo-grande">${v.codigoVuelo}</div>
           ${location.protocol === 'file:' ? '' : `<div class="qr pg-qr">${qrSvg(link)}</div>`}
-          <p class="ayuda">🗼 Quien sea la torre abre <b>este juego en su celular → Soy la torre</b> y escribe el código.
+          <p class="ayuda">🗼 Quien sea la torre escanea el QR, o abre <b>este juego en su celular → Soy la torre</b> y escribe el código.
             Los demás se quedan mirando este panel.</p>
+          <p class="ayuda">${ses.red && ses.red.torres()
+            ? '🟢 <b>Torre conectada.</b> Al despegar verá la instrucción sola.'
+            : '⚪ Torre sin conectar. Sin internet se puede jugar igual: la torre avanza a mano.'}</p>
         </section>
         <button type="button" class="btn btn-primario btn-gigante" data-acc="despegar">🛫 ¡Despegar!</button>`;
     } else {
       const corto = v.gente < 2;
       cuerpo = `
-        <div class="rol-caja ${v.rol === 'torre' ? 'rol-describe' : ''}">${v.rol === 'torre'
-          ? '🗼 <b>¡Eres la torre de control!</b><br>Vas a ver las instrucciones. Descríbelas con palabras, sin mostrar tu pantalla.'
-          : v.rol === 'cabina'
-            ? `🐧 <b>Estás en la cabina.</b><br>Vas a ver el panel. Escucha a <b>${esc(v.torreNombre)}</b> y mueve los controles.`
+        <div class="rol-caja ${v.rol === 'torre' ? 'rol-describe' : ''}">${v.rol !== 'publico' ? htmlRol(v)
             : `👀 <b>Vuela ${esc(e.nombre)}.</b><br>Tú ves las instrucciones y el panel: vigila que no hagan trampa y no soples.`}</div>
         ${corto ? '<p class="aviso">Este equipo necesita al menos 2 personas conectadas.</p>' : ''}
         ${v.rol !== 'publico' ? `<button type="button" class="btn btn-primario btn-gigante" data-acc="despegar" ${corto ? 'disabled' : ''}>🛫 ¡Despegar!</button>` : ''}
@@ -539,29 +866,38 @@
 
   function htmlVuelo(v, ses) {
     const e = v.equipos[v.turno];
+    const carrera = v.cfg.modo === 'carrera';
+    if (!v.vuelo) {
+      return `<div data-z="fuera" class="sj-zona pg-vuelo" style="--c:${e.color}"><div class="reloj" data-reloj>–</div><div class="barra-tiempo"><div data-barra></div></div>
+        <p class="aviso">Tu equipo no alcanzó a correr esta vez. Entran en la próxima.</p>${htmlProgreso(v, v.progreso || [])}</div>`;
+    }
     const x = v.vuelo;
     const p = v.panel;
     const toca = v.rol === 'cabina';
-    return `<div class="pg-vuelo" style="--c:${e.color}">
+    return `<div class="pg-vuelo ${toca ? 'pg-cabina' : ''}" style="--c:${e.color}">
       <div class="pg-top">
         <div class="pg-top-fila">
           <button type="button" class="btn-icono" data-ir="#/" aria-label="Salir">✕</button>
           <div class="reloj" data-reloj>–</div>
           <div data-z="estado" class="pg-estado">
             <span title="Instrucción">📋 ${x.carta + 1}/${CARTAS}</span>
-            <span title="Fichas de tiempo">⏳ ${x.fichas}</span>
-            <span title="Errores">${x.errores ? '❌' : '✅'} ${x.errores}/2</span>
+            ${carrera ? '' : `<span title="Fichas de tiempo">⏳ ${x.fichas}</span>`}
+            <span title="Errores">${x.errores ? '❌' : '✅'} ${x.errores}${carrera ? '' : '/2'}</span>
           </div>
         </div>
         <div class="barra-tiempo"><div data-barra></div></div>
+        ${carrera ? `<div data-z="carrera">${htmlProgreso(v, v.progreso)}</div>` : ''}
       </div>
-      ${v.carta ? `<div data-z="carta">${htmlCarta(v.carta, x.carta)}</div>` : ''}
+      ${v.carta ? `<div data-z="carta" class="sj-zona">${v.rol === 'torre' ? htmlAviso((v.evento || {}).tipo, carrera) : ''}${htmlCarta(v.carta, x.carta, carrera)}</div>` : ''}
       ${v.rol === 'torre' ? '<p class="ayuda centrado">🤫 No muestres la pantalla ni digas en qué parte del panel está el módulo.</p>' : ''}
+      ${v.reparto ? `<p class="ayuda centrado">🧩 ${v.reparto.mios
+        ? `Tienes <b>${v.reparto.mios} de ${v.reparto.total}</b> módulos; el resto lo ven los demás.`
+        : 'Llegaste con el panel ya repartido: te tocan módulos en el próximo vuelo.'}</p>` : ''}
       ${p ? `<div class="pg-panel ${toca ? '' : 'mirar'}">${p.orden.map(m => `
         <div class="pg-mod pg-mod-${m}" data-z="m-${m}">${htmlModulo(m, p, toca, ses.ui.clavija)}
           ${p.hielo[m] > 0 ? `<button type="button" class="pg-hielo" data-acc="tocar" data-m="${m}" data-i="0" data-v="0" ${toca ? '' : 'disabled'}>🧊<b>¡Rompe el hielo!</b><small>${p.hielo[m]} toques</small></button>` : ''}
         </div>`).join('')}</div>` : ''}
-      ${toca ? '<button type="button" class="pg-ok" data-acc="tocar" data-m="ok" data-i="0" data-v="0">OK ✔</button>' : ''}
+      ${toca && p.orden.length ? '<button type="button" class="pg-ok" data-acc="tocar" data-m="ok" data-i="0" data-v="0">OK ✔</button>' : ''}
     </div>`;
   }
 
@@ -571,6 +907,7 @@
     errores: ['💥', '¡Segundo error!', 'La torre perdió la señal.']
   };
   function htmlResumen(v) {
+    if (v.cfg.modo === 'carrera') return htmlResumenCarrera(v);
     const e = v.equipos[v.turno];
     const r = v.resultado;
     const [ic, tit, txt] = MOTIVO[r.motivo];
@@ -611,7 +948,7 @@
       return mal ? `${mal.nombre} necesita al menos 2 personas conectadas.` : null;
     },
     htmlSala(v) {
-      const res = `<p class="ayuda">⚙️ Nivel <b>${NIVELES[v.cfg.nivel].nombre}</b> · ${v.cfg.modo === 'coop' ? 'todos juntos 🤝' : 'equipos ⚔️'}</p>`;
+      const res = `<p class="ayuda">⚙️ Nivel <b>${NIVELES[v.cfg.nivel].nombre}</b> · ${{ coop: 'todos juntos 🤝', equipos: 'por turnos ⚔️', carrera: 'carrera 🏁' }[v.cfg.modo]} · panel ${v.cfg.panel === 'repartido' ? 'repartido 🧩' : 'compartido'}</p>`;
       if (v.cfg.modo === 'coop') return res;
       return res + `<div class="pg-equipos">${v.equipos.map((e, i) => `
         <button type="button" class="pg-equipo ${v.eq === i ? 'on' : ''}" data-acc="equipo" data-e="${i}" style="--c:${e.color}">
@@ -621,24 +958,9 @@
     completa: v => v.fase === 'vuelo',
     firma: v => [v.rol, v.ronda, v.turno].join(),
     html: (v, ses) => ({ previa: htmlPrevia, vuelo: htmlVuelo, resumen: htmlResumen, final: htmlFinal })[v.fase](v, ses),
-    reloj(raiz, v, ses) {
-      const r = raiz.querySelector('[data-reloj]');
-      if (!r || v.fin == null) return;
-      const ms = Math.max(0, v.fin - Date.now());
-      const seg = Math.ceil(ms / 1000);
-      raiz.querySelector('[data-barra]').style.width = Math.min(100, ms / (v.seg * 10)) + '%';
-      if (r.textContent === String(seg)) return;
-      r.textContent = seg;
-      r.classList.toggle('pg-apurado', seg <= 10);
-      if (seg <= 5 && seg > 0 && ses.v.fase === 'vuelo') App.sonido.tick();
-    },
-    alEvento(tipo, v, app) {
-      if (tipo === 'bien' || tipo === 'despegue') app.sonido.ok();
-      if (tipo === 'mal') { app.sonido.error(); vibrar([120, 60, 120]); }
-      if (tipo === 'ficha') app.sonido.pase();
-      if (tipo === 'caida') { app.sonido.fin(); vibrar(300); }
-      if (tipo === 'aterrizaje' || tipo === 'final') app.sonido.victoria();
-    },
+    reloj: (raiz, v, ses) => pintarReloj(raiz, v.fin, v.seg, ses.v.fase === 'vuelo'),
+    alEvento: (tipo, v, app) => sonar(tipo, app),
+    alPintar(raiz, v, ses) { enlazar(v, ses); activarArrastre(raiz, ses); },
     clic(acc, d, v, ses) {
       if (acc !== 'clavija') return false;
       ses.ui.clavija = Number(d.i);
@@ -668,22 +990,89 @@
       return;
     }
     const plan = planDe(codigo);
-    let n = -1;
-    const pintar = () => {
+    let n = -1;          // instrucción que se muestra; sin conexión la mueve la torre a mano
+    let panel = null;    // último aviso del panel
+    let conectado = false, sig = null, raiz = null, con = null;
+
+    const cartaHtml = () => {
       const c = plan.cartas[n];
-      app.render(`<div class="sj sj-pinguinos pg-torre"><div class="ronda-tag">🗼 Vuelo ${codigo} · ${NIVELES[plan.nivel].nombre}</div>
-        ${n < 0 ? `<div class="rol-caja rol-describe"><b>Eres la torre de control.</b><br>Toca el botón justo cuando el panel despegue. No muestres tu pantalla.</div>
-            <button type="button" class="btn btn-primario btn-gigante" data-n="1">👀 Ver instrucción 1</button>`
-          : c ? `${htmlCarta(Object.assign({}, c, { dibujo: c.tipo === 'boton' ? plan.pads[c.m][c.i] : null }), n)}
-            <button type="button" class="btn btn-primario btn-gigante" data-n="1">✅ Lista, la siguiente</button>
-            <p class="ayuda centrado">Pasa a la siguiente solo cuando el panel la marque como correcta.</p>
-            ${n > 0 ? '<button type="button" class="btn btn-sec btn-chico centrar" data-n="-1">↩️ Volver a la anterior</button>' : ''}`
-            : '<div class="turno-de" style="--c:#3fa7ff"><div class="overlay-emoji">🛬</div><strong>¡Eran todas!</strong></div>'}
-        ${n < 0 || !c ? `<button type="button" class="btn btn-sec btn-chico centrar" data-ir="#/juego/${ID}/torre">🔢 Escribir otro código</button>` : ''}</div>`, raiz => {
-        raiz.querySelectorAll('[data-n]').forEach(b => b.addEventListener('click', () => { n += Number(b.dataset.n); pintar(); }));
-      });
+      return htmlCarta(Object.assign({}, c, { dibujo: c.tipo === 'boton' ? plan.pads[c.m][c.i] : null }), n);
     };
+    const otroCodigo = `<button type="button" class="btn btn-sec btn-chico centrar" data-ir="#/juego/${ID}/torre">🔢 Escribir otro código</button>`;
+
+    function htmlTerminado() {
+      const r = panel.resultado;
+      const [ic, tit, txt] = r ? MOTIVO[r.motivo] : ['🛬', 'Vuelo terminado', ''];
+      return `<div class="turno-de" style="--c:#3fa7ff"><div class="overlay-emoji">${ic}</div><strong>${tit}</strong><p>${txt}</p>${r ? `<p><b>+${r.puntos}</b> puntos</p>` : ''}</div>
+        ${sig ? `<div class="rol-caja">🐧 <b>Ya viene el próximo vuelo.</b><br>La torre va rotando: que otra persona escanee el código del panel.</div>
+            <button type="button" class="btn btn-sec" data-ir="#/juego/${ID}/torre/${sig}">🗼 Este celular sigue siendo la torre</button>`
+          : panel.fase === 'final' ? '<p class="ayuda centrado">🏁 Se acabó la partida. El resultado está en el panel.</p>'
+            : '<p class="ayuda centrado">⏳ Esperando el próximo vuelo…</p>'}${otroCodigo}`;
+    }
+    function htmlConectado() {
+      if (panel.fase === 'previa') {
+        return `<div class="rol-caja rol-describe"><b>Eres la torre de control.</b><br>🟢 Conectado al panel: la primera instrucción aparece sola cuando aprieten <b>¡Despegar!</b> No muestres tu pantalla.</div>`;
+      }
+      const x = panel.vuelo;
+      return `<div class="pg-top-fila"><div class="reloj" data-reloj>–</div><div class="pg-estado">
+          <span title="Fichas de tiempo">⏳ ${x.fichas}</span><span title="Errores">${x.errores ? '❌' : '✅'} ${x.errores}/2</span></div></div>
+        <div class="barra-tiempo"><div data-barra></div></div>
+        ${htmlAviso((panel.evento || {}).tipo)}${cartaHtml()}
+        <p class="ayuda centrado">🟢 Cambia sola cuando la cabina acierta.</p>`;
+    }
+    function htmlManual() {
+      const estado = App.red.disponible() ? '<p class="ayuda centrado">⚪ Buscando el panel… Si no hay internet, avanza a mano.</p>' : '';
+      if (n < 0) {
+        return `<div class="rol-caja rol-describe"><b>Eres la torre de control.</b><br>Si no alcanza a conectarse, toca el botón justo cuando el panel despegue. No muestres tu pantalla.</div>
+          ${estado}<button type="button" class="btn btn-primario btn-gigante" data-n="1">👀 Ver instrucción 1</button>${otroCodigo}`;
+      }
+      if (n >= CARTAS) return `<div class="turno-de" style="--c:#3fa7ff"><div class="overlay-emoji">🛬</div><strong>¡Eran todas!</strong></div>${otroCodigo}`;
+      return `${cartaHtml()}
+        <button type="button" class="btn btn-primario btn-gigante" data-n="1">✅ Lista, la siguiente</button>
+        <p class="ayuda centrado">Pasa a la siguiente solo cuando el panel la marque como correcta.</p>${estado}
+        ${n > 0 ? '<button type="button" class="btn btn-sec btn-chico centrar" data-n="-1">↩️ Volver a la anterior</button>' : ''}`;
+    }
+
+    const pintar = () => {
+      const terminado = panel && (sig || panel.fase === 'resumen' || panel.fase === 'final');
+      app.render(`<div class="sj sj-pinguinos pg-torre"><div class="ronda-tag">🗼 Vuelo ${codigo} · ${NIVELES[plan.nivel].nombre}</div>
+        ${terminado ? htmlTerminado() : conectado && panel ? htmlConectado() : htmlManual()}</div>`, r => {
+        raiz = r;
+        r.querySelectorAll('[data-n]').forEach(b => b.addEventListener('click', () => { n += Number(b.dataset.n); pintar(); }));
+      });
+      reloj();
+    };
+    const reloj = () => { if (raiz && conectado && panel) pintarReloj(raiz, panel.fin, panel.seg, panel.fase === 'vuelo'); };
+
+    const liberar = App.util.mantenerPantalla();
+    const intervalo = setInterval(reloj, 200);
+    app.alSalir(() => { clearInterval(intervalo); if (con) con.cerrar(); if (liberar) liberar(); });
+    document.addEventListener('pointerdown', () => app.sonido.desbloquear(), { once: true });
     pintar();
+
+    if (!App.red.disponible()) return;
+    con = App.red.invitado(canal(codigo), { id: App.red.miId(), nombre: 'Torre' }, {
+      alConexion(ok) {
+        if (ok === conectado) return; // los reintentos no redibujan
+        conectado = ok;
+        if (!ok) pintar(); // al conectar se dibuja con el primer aviso del panel
+      },
+      alMensaje(m) {
+        if (m.t !== 'torre') return;
+        if (m.sig) {
+          sig = m.sig;
+          panel = panel || { fase: 'resumen' };
+          con.cerrar();
+          return pintar();
+        }
+        const antes = panel && panel.evento ? panel.evento.n : null;
+        panel = m;
+        panel.fin = m.restante == null ? null : Date.now() + m.restante;
+        n = m.fase === 'vuelo' ? m.vuelo.carta : n;
+        pintar();
+        if (m.evento && antes !== null && antes !== m.evento.n) sonar(m.evento.tipo, app);
+      }
+    });
   }
 
   // ---------- Ajustes ----------
@@ -698,14 +1087,17 @@
       <h3 class="subtitulo">Nivel</h3>
       ${segmentos('nivel', NIVELES.map((n, i) => [i, `${n.nombre}<br><small>${n.seg} s</small>`]), cfg.nivel)}
       <h3 class="subtitulo">Modo</h3>
-      ${segmentos('modo', [['coop', '🤝 Todos juntos'], ['equipos', '⚔️ Equipos']], cfg.modo)}
+      ${segmentos('modo', [['coop', '🤝 Todos juntos'], ['equipos', '⚔️ Equipos por turnos'], ['carrera', '🏁 Carrera']], cfg.modo)}
+      <p class="ayuda" id="modoAyuda"></p>
       <h3 class="subtitulo">¿Cómo juegan?</h3>
       <section class="card sj-zona"><b>📡 Cada uno con su celular</b>
         <p class="ayuda">El celular le muestra a cada uno lo que le toca. Necesita internet.</p>
         <div class="oculto" id="numEquipos"><small class="ayuda">Aerolíneas</small>${segmentos('equipos', [[2, 2], [3, 3], [4, 4]], cfg.equipos)}</div>
+        <small class="ayuda">Panel de la cabina</small>${segmentos('panel', [['repartido', '🧩 Repartido'], ['comun', '👥 Todos ven todo']], cfg.panel)}
+        <p class="ayuda">Repartido: con 2 o más en la cabina, cada persona controla módulos distintos.</p>
         <button type="button" class="btn btn-primario" id="online">Crear sala ▶</button></section>
-      <section class="card sj-zona"><b>💻 Panel en este aparato</b>
-        <p class="ayuda">El panel queda aquí (ideal PC o tablet) y la torre usa su celular con un código. Funciona sin internet.</p>
+      <section class="card sj-zona" id="tarjetaLocal"><b>💻 Panel en este aparato</b>
+        <p class="ayuda">El panel queda aquí (ideal PC o tablet) y la torre usa su celular con un código. Con internet se sincronizan solos; sin internet la torre avanza a mano.</p>
         <div class="oculto" id="numPersonas"><small class="ayuda">¿Cuántas personas son?</small>${segmentos('personas', [2, 3, 4, 5, 6].map(n => [n, n]), cfg.personas)}</div>
         <p class="ayuda oculto" id="equiposApp">Juegan: ${app.equipos.map(e => esc(e.nombre)).join(', ')}. <button type="button" class="link" data-ir="#/equipos">Editar</button></p>
         <button type="button" class="btn btn-primario" id="local">Usar este como panel ▶</button>
@@ -713,6 +1105,12 @@
       const $ = q => raiz.querySelector(q);
       const ver = () => {
         const coop = cfg.modo === 'coop';
+        $('#modoAyuda').textContent = {
+          coop: 'Un solo avión: suman puntos entre todos.',
+          equipos: 'Vuela un equipo a la vez y los demás vigilan.',
+          carrera: `Todos los equipos vuelan al mismo tiempo, cada uno con su torre y su cabina. Gana el primero en terminar. Desde 4 personas, cada una con su celular.`
+        }[cfg.modo];
+        $('#tarjetaLocal').classList.toggle('oculto', cfg.modo === 'carrera');
         $('#numEquipos').classList.toggle('oculto', coop);
         $('#equiposApp').classList.toggle('oculto', coop);
         $('#numPersonas').classList.toggle('oculto', !coop);
@@ -721,7 +1119,7 @@
       raiz.querySelectorAll('.seg').forEach(g => g.addEventListener('click', e => {
         const b = e.target.closest('button');
         if (!b) return;
-        cfg[g.dataset.grupo] = g.dataset.grupo === 'modo' ? b.dataset.v : Number(b.dataset.v);
+        cfg[g.dataset.grupo] = ['modo', 'panel'].includes(g.dataset.grupo) ? b.dataset.v : Number(b.dataset.v);
         g.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
         Store.set('pinguinos.config', cfg);
         ver();
@@ -747,8 +1145,12 @@
     <h3>🧑‍✈️ Roles</h3>
     <ul>
       <li><b>🗼 Torre de control</b> (una persona, va rotando): ve la instrucción y la explica con palabras.</li>
-      <li><b>🐧 Cabina</b> (el resto): ve el panel, no la instrucción. Puede preguntar todo lo que quiera.</li>
+      <li><b>🐧 Cabina</b> (el resto): ve el panel, no la instrucción. Puede preguntar todo lo que quiera. </li>
     </ul>
+    <h3>🧩 Panel repartido</h3>
+    <p>En salas, si hay 2 o más en la cabina, cada persona recibe <b>módulos distintos</b> y solo puede mover los suyos.
+      La torre no sabe quién tiene cada cosa: ¡todos atentos! Aprieta <b>OK</b> quien tenga el módulo.
+      Con "Todos ven todo", la cabina entera maneja el mismo panel.</p>
     <h3>📋 Instrucciones</h3>
     <ul>
       <li><b>Botón:</b> hay que apretar el pingüino o símbolo correcto entre varios parecidos. No lleva OK.</li>
@@ -767,6 +1169,9 @@
     <ul>
       <li>1 punto por instrucción completada. Si completan las 5, además 1 punto por cada ⏳ que sobró.</li>
       <li><b>Equipos:</b> se juega hasta que alguien llegue a ${META}; se termina la ronda y gana quien tenga más.</li>
+      <li><b>Carrera</b> (solo en salas): todos los equipos vuelan a la vez en aviones distintos y gana el primero que complete las 5.
+        No hay fichas de tiempo ni se cae nadie, pero cada error congela un módulo por más toques. Si pasan ${SEG_CARRERA / 60} minutos, gana quien lleve más.
+        La partida es del primero en ganar ${META_CARRERA} carreras.</li>
       <li><b>Todos juntos:</b> un número fijo de vuelos según cuántos son, y al final reciben su rango.</li>
     </ul>`;
 

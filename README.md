@@ -21,8 +21,10 @@ App web para jugar en equipo desde el PC o el celular. Sin instalaciones ni depe
   Se juega cada uno con su celular (salas) o con un tablero compartido: los jefes ven la clave en
   su celular escribiendo el código de 4 letras del tablero (funciona sin internet).
 - **🐧 Pingüinos al Aire**: la torre de control ve las instrucciones y la cabina ve el panel del avión;
-  hay que explicarlas con palabras contra el reloj. 3 niveles, por equipos o todos juntos (2 a 8 personas).
-  Se juega en sala o con el panel en un aparato y la torre en otro con un código (funciona sin internet).
+  hay que explicarlas con palabras contra el reloj. 3 niveles; todos juntos, equipos por turnos
+  o carrera (todos vuelan a la vez). En salas el panel se puede repartir entre la cabina.
+  Se juega en sala o con el panel en un aparato y la torre en otro con un código: con internet
+  se sincronizan solos (despegue, aciertos y errores) y sin internet la torre avanza a mano.
   Reglas inspiradas en *Penguin Airlines*.
 - **🏛️ Pitutolandia**: senadores que proponen proyectos absurdos, reparten pegas, coimean, chantajean y votan
   en secreto. 3 a 5 jugadores, cada uno con su celular. Reglas inspiradas en *Corruptia*.
