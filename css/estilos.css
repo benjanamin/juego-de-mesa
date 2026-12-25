@@ -839,3 +839,63 @@ button.talla-resp:active { transform: scale(.98); }
 .as-rejilla { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 90px; padding: 6px; border-radius: 10px; background: repeating-linear-gradient(90deg, #0d0d1c 0 10px, #25253f 10px 13px); }
 .as-termo { border-radius: 999px; padding: 6px; text-align: center; font-weight: 800; border: 1px solid var(--borde); background: linear-gradient(90deg, #b8321c var(--r), var(--sup) var(--r)); }
 .as-trofeo { font-size: 3.4rem; }
+.as-carta[data-acc] { cursor: pointer; }
+.as-ultima p small { display: block; margin-top: 4px; font-weight: 500; color: var(--pase); }
+.as-poderes > div { display: flex; align-items: center; gap: 12px; padding: 6px 8px; border-radius: 12px; }
+.as-poderes > .tocado { background: var(--sup2); outline: 2px solid var(--pase); }
+.as-poderes i { font-style: normal; font-size: 1.8rem; }
+.as-poderes p { margin: 0; }
+.as-mesa, .as-panel, .as-lado, .as-gente { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+/* Con 3 o más jugadores todo se achica para que la mesa entera quepa en la pantalla */
+.as-compacta, .as-compacta .as-panel, .as-compacta .as-lado { gap: 8px; }
+.as-compacta .as-panel .sj-zona { gap: 8px; }
+.as-compacta .as-panel h2 { font-size: 1.2rem; }
+.as-compacta .as-panel .btn { margin-top: 0; padding: 10px; font-size: 1rem; }
+.as-compacta .as-panel .fila-botones { gap: 6px; }
+.as-compacta .as-panel .fila-botones .btn { min-width: 30%; }
+.as-compacta .as-ultima { min-height: 84px; padding: 6px 12px; font-size: .92rem; }
+.as-compacta .as-carta.grande { width: 58px; height: 70px; }
+.as-compacta .as-carta.grande i { font-size: 1.5rem; }
+.as-compacta .as-carta.grande b { font-size: 1rem; }
+.as-compacta .as-carta.grande small { font-size: .58rem; }
+.as-compacta .as-gente, .as-compacta .marcador { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.as-compacta .as-gente.cerrada { display: none; }
+.as-compacta .marcador-fila { padding: 8px; gap: 6px; }
+.as-compacta .as-parrilla { padding: 5px 6px; }
+.as-compacta .as-parrilla.propia { grid-column: 1 / -1; }
+.as-compacta .as-cab { flex-wrap: nowrap; gap: 4px; margin-bottom: 4px; font-size: .82rem; }
+.as-compacta .as-cab > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.as-compacta .as-cab em { flex-shrink: 0; width: 1.4em; overflow: hidden; white-space: nowrap; font-size: .82rem; }
+.as-compacta .as-cab em:empty { display: none; }
+.as-compacta .as-cab span { white-space: nowrap; }
+.as-compacta .as-rejilla { gap: 3px; padding: 3px; min-height: 42px; }
+.as-compacta .as-rejilla .as-carta { width: 27px; height: 36px; padding: 1px; border-radius: 6px; border-bottom-width: 3px; }
+.as-compacta .as-rejilla .as-carta b { position: static; font-size: .78rem; line-height: 1; }
+.as-compacta .as-rejilla .as-carta i { font-size: .9rem; line-height: 1.15; }
+.as-compacta .as-rejilla .as-carta small { display: none; }
+/* Computador o tele: controles a un lado y parrillas al otro */
+@media (min-width: 900px) {
+  .vista:has(.as-mesa) { max-width: 1700px; }
+  .as-mesa { display: grid; grid-template-columns: minmax(300px, 1fr) 2.4fr; align-items: start; gap: 20px; }
+  .as-compacta .as-panel { gap: 14px; }
+  .as-compacta .as-panel h2 { font-size: 1.8rem; }
+  .as-compacta .as-panel .btn { padding: 16px 10px; font-size: 1.1rem; }
+  .as-compacta .as-ultima { min-height: 130px; font-size: 1.1rem; }
+  .as-compacta .as-gente, .as-compacta .marcador { gap: 10px; }
+  .as-compacta .as-cab { font-size: 1rem; }
+  .as-compacta .as-cab em { width: auto; }
+  .as-compacta .as-rejilla { gap: 5px; min-height: 66px; }
+  .as-compacta .as-rejilla .as-carta { width: 42px; height: 58px; }
+  .as-compacta .as-rejilla .as-carta b { font-size: 1.05rem; }
+  .as-compacta .as-rejilla .as-carta i { font-size: 1.4rem; }
+}
+@media (min-width: 1500px) and (min-height: 850px) {
+  .as-compacta .as-rejilla .as-carta { width: 60px; height: 84px; }
+  .as-compacta .as-rejilla .as-carta b { font-size: 1.5rem; }
+  .as-compacta .as-rejilla .as-carta i { font-size: 2.1rem; }
+  .as-compacta .as-cab { font-size: 1.25rem; }
+}
+/* Siempre una sola fila: si hay muchas cartas, se angostan */
+.as-compacta .as-rejilla { flex-wrap: nowrap; }
+.as-compacta .as-rejilla .as-carta { flex-shrink: 1; min-width: 0; }
+@media (max-width: 899px) { .as-compacta .as-rejilla { gap: 2px; } }

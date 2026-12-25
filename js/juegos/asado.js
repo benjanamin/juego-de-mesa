@@ -13,7 +13,7 @@
   const ID = 'asado';
   const NOMBRE = '¡Se Quemó el Asado!';
   const MAX = 8;
-  const LLENA = 6;          // comidas distintas para llenar la parrilla
+  const LLENA = 7;          // comidas distintas para llenar la parrilla
   const BONO = 15;
   const METAS = [[80, '80 · corta'], [150, '150 · normal'], [220, '220 · larga']];
 
@@ -23,10 +23,17 @@
     ['🌭', 'Choripán'], ['🍗', 'Pollo'], ['🍢', 'Anticucho'], ['🥓', 'Panceta'], ['🍖', 'Costillar'], ['🥩', 'Lomo']
   ];
   const copias = v => Math.max(1, v);
+  // [emoji, nombre, copias, qué hace, etiqueta en la carta]
   const ESPECIALES = {
-    p2: ['🥣', 'Pebre +2', 1], p4: ['🥣', 'Pebre +4', 1], p6: ['🥣', 'Pebre +6', 1],
-    b: ['⚫', 'Carbón', 2], r: ['💦', 'Rociador', 3], q: ['🐕', 'Quiltro', 3], u: ['🤓', 'Cuñado', 3],
-    m: ['👵', 'Suegra', 2], h: ['👴', 'Suegro', 2]
+    p2: ['🥣', 'Pebre +2', 1, 'Suma 2 puntos si sirves sin quemarte.', '+2'],
+    p4: ['🥣', 'Pebre +4', 1, 'Suma 4 puntos si sirves sin quemarte.', '+4'],
+    p6: ['🥣', 'Pebre +6', 1, 'Suma 6 puntos si sirves sin quemarte.', '+6'],
+    b: ['⚫', 'Carbón', 2, 'Tu comida más valiosa cuenta una vez más.', '×2'],
+    r: ['💦', 'Rociador', 3, 'Se guarda y te salva una vez de quemarte. Solo puedes tener uno.'],
+    q: ['🐕', 'Quiltro', 3, 'Le quita la comida más valiosa a un rival. Se descarta: nadie se la queda.'],
+    u: ['🤓', 'Cuñado', 3, 'Un rival no puede servir en su próximo turno: tiene que sacar otra carta.'],
+    m: ['👵', 'Suegra', 2, 'Un rival sirve al tiro: asegura sus puntos, pero no sigue en la ronda.'],
+    h: ['👴', 'Suegro', 2, 'Un rival sirve al tiro: asegura sus puntos, pero no sigue en la ronda.']
   };
   // Cartas que se le mandan a un rival, con la pregunta que ve quien las saca
   const PREGUNTAS = {
@@ -270,8 +277,24 @@
   function htmlCarta(c, clase) {
     const [emoji, nombre] = info(c);
     const tono = esComida(c) ? 130 - valor(c) * 11 : 215;
-    return `<span class="as-carta ${clase || ''}" style="--h:${tono}" title="${nombre}">
-      ${esComida(c) ? `<b>${valor(c)}</b>` : ''}<i>${emoji}</i><small>${nombre}</small></span>`;
+    const etiqueta = esComida(c) ? valor(c) : info(c)[4];
+    return `<span class="as-carta ${clase || ''}" style="--h:${tono}" title="${nombre}" ${esComida(c) ? '' : `data-acc="poder" data-c="${c}" role="button"`}>
+      ${etiqueta === undefined ? '' : `<b>${etiqueta}</b>`}<i>${emoji}</i><small>${nombre}</small></span>`;
+  }
+
+  /** Ventana con lo que hace cada poder; el que se tocó sale primero y destacado. */
+  function mostrarPoderes(tocado) {
+    const claves = Object.keys(ESPECIALES).sort((a, b) => (b === tocado) - (a === tocado));
+    const dlg = document.createElement('dialog');
+    dlg.className = 'reglas-dialogo';
+    dlg.innerHTML = `<div class="reglas-cabeza"><h2>✨ ¿Qué hace cada poder?</h2></div>
+      <div class="reglas-cuerpo as-poderes">${claves.map(c => `<div class="${c === tocado ? 'tocado' : ''}">
+        <i>${info(c)[0]}</i><p><b>${info(c)[1]}</b><br>${info(c)[3]}</p></div>`).join('')}</div>
+      <button type="button" class="btn btn-primario">Entendido 👍</button>`;
+    dlg.addEventListener('click', e => { if (e.target === dlg || e.target.closest('.btn')) dlg.close(); });
+    dlg.addEventListener('close', () => dlg.remove());
+    document.body.appendChild(dlg);
+    if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
   }
 
   const ESTADOS = { servido: '🍽️ Sirvió', quemado: '🔥 Quemado', llena: '🎉 Parrilla llena', fuera: '💤 Esta ronda no juega' };
@@ -281,7 +304,7 @@
     const enRonda = v.fase === 'jugar' || v.fase === 'elegir';
     const nota = p.estado === 'juega' ? (p.obligado ? '🤓 Debe sacar otra' : '') : ESTADOS[p.estado];
     const cartas = p.comida.concat(p.extras, p.rociador ? ['r'] : []);
-    return `<div class="as-parrilla ${p.estado} ${enRonda && k === v.turno ? 'actual' : ''} ${j.conectado ? '' : 'desconectado'}" style="--c:${j.color}">
+    return `<div class="as-parrilla ${p.estado} ${enRonda && k === v.turno ? 'actual' : ''} ${k === v.yo ? 'propia' : ''} ${j.conectado ? '' : 'desconectado'}" style="--c:${j.color}">
       <div class="as-cab"><b>${esc(j.nombre)}${k === v.yo ? ' (tú)' : ''}${j.conectado ? '' : ' 📴'}</b><em>${nota}</em>
         <span>${p.pts} pts${enRonda && p.estado !== 'quemado' && p.suma ? ` <small>+${p.suma}</small>` : ''}</span></div>
       <div class="as-rejilla">${cartas.length ? cartas.map(c => htmlCarta(c)).join('') : '<small class="ayuda">Parrilla vacía</small>'}</div>
@@ -327,7 +350,7 @@
 
   function htmlUltima(v) {
     const u = v.ultima;
-    return `${u.carta ? htmlCarta(u.carta, 'grande') : ''}<p>${esc(u.texto)}</p>`;
+    return `${u.carta ? htmlCarta(u.carta, 'grande') : ''}<p>${esc(u.texto)}${u.carta && !esComida(u.carta) ? `<small>${info(u.carta)[3]}</small>` : ''}</p>`;
   }
 
   function html(v) {
@@ -335,20 +358,24 @@
       const g = v.orden.reduce((a, b) => (v.p[b].pts > v.p[a].pts ? b : a));
       return `<section class="card centrado"><div class="as-trofeo">🏆</div><h2>¡${esc(de(v, g).nombre)} manda en la parrilla!</h2>
           <p class="ayuda">${esc(v.ultima.texto)}</p></section>
-        ${htmlTabla(v)}
+        <div class="${v.orden.length > 2 ? 'as-compacta' : ''}">${htmlTabla(v)}</div>
         <div data-z="paso" class="sj-zona">${v.esHost ? '<button type="button" class="btn btn-primario btn-grande" data-acc="otraPartida">🔁 Otra partida</button>'
           : '<p class="ayuda centrado">⏳ El anfitrión puede iniciar otra partida.</p>'}</div>
         <button type="button" class="btn btn-sec" data-ir="#/">🏠 Menú</button>`;
     }
     // La parrilla propia va primero
     const orden = v.p[v.yo] ? [v.yo].concat(v.orden.filter(k => k !== v.yo)) : v.orden;
-    return `<div data-z="cabeza" class="as-info"><span>Ronda <b>${v.ronda}</b></span><span>Meta <b>${v.cfg.meta}</b></span><span>Mazo <b>${v.quedan}</b></span></div>
+    return `<div class="as-mesa ${orden.length > 2 ? 'as-compacta' : ''}"><div class="as-panel">
+      <div data-z="cabeza" class="as-info"><span>Ronda <b>${v.ronda}</b></span><span>Meta <b>${v.cfg.meta}</b></span><span>Mazo <b>${v.quedan}</b></span></div>
       <div data-z="ultima" class="as-ultima ev-${v.evento.tipo}">${htmlUltima(v)}</div>
       <div data-z="paso" class="sj-zona">${htmlPaso(v)}</div>
+      </div><div class="as-lado">
       <div data-z="tabla" class="sj-zona">${v.fase === 'ronda' ? htmlTabla(v) : ''}</div>
-      <div data-z="gente" class="sj-zona">${orden.map(k => htmlParrilla(v, k)).join('')}</div>
+      <div data-z="gente" class="as-gente ${v.fase === 'ronda' ? 'cerrada' : ''}">${orden.map(k => htmlParrilla(v, k)).join('')}</div>
+      </div></div>
       <details class="pc-log"><summary>📜 Lo que ha pasado</summary><ul data-z="log">${v.log.map(l => `<li>${esc(l)}</li>`).join('')}</ul></details>
-      <button type="button" class="btn btn-sec btn-chico centrar" data-acc="reglas">📖 Reglas</button>`;
+      <div class="fila-botones"><button type="button" class="btn btn-sec btn-chico" data-acc="poder">✨ ¿Qué hace cada poder?</button>
+        <button type="button" class="btn btn-sec btn-chico" data-acc="reglas">📖 Reglas</button></div>`;
   }
 
   const seg = (acc, opciones, actual) => `<div class="seg">${opciones.map(([x, t]) =>
@@ -360,6 +387,11 @@
     id: ID, nombre: NOMBRE, icono: '🔥', min: 2, max: MAX,
     nuevo, empezar, accion, vista, html,
     firma: () => 'mesa',
+    clic(acc, d) {
+      if (acc !== 'poder') return false;
+      mostrarPoderes(d.c);
+      return true;
+    },
     htmlSala: v => (v.esHost ? htmlAjustes(v.cfg) : `<p class="ayuda centrado">Gana quien llegue a ${v.cfg.meta} puntos.</p>`)
       + (v.jugadores.length > MAX ? `<p class="aviso">Juegan los primeros ${MAX}. Los demás miran.</p>` : ''),
     alEvento(tipo, v, app) {
